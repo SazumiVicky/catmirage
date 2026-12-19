@@ -1,5 +1,10 @@
 # CatMirage (`com.sazumi.catmirage`)
 
+> [!WARNING]
+> **Early Development: Not Ready for Use**
+>
+> This application is still under active early development and is **not yet ready for general or reliable use**. Many features remain experimental and imperfect, including custom/unique font matching, pixel-exact text and layout reflow, background restoration, and compatibility with Android OS screen-sharing / `FLAG_SECURE` restrictions. Expect visual inaccuracies, bugs, and breaking changes across releases.
+
 Non-root Android **Live Freeze Canvas + Dual Accessibility/OCR Inspector** built on an edge-to-edge obsidian spatial HUD with single-layer liquid-glass sheets, offline Roboto typography, offline Phosphor Icons, and automated GitHub Actions cloud APK builds.
 
 ## Architecture
