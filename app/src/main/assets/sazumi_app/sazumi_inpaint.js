@@ -11,8 +11,19 @@
   const sazumi_loaded_font_registry = new Map();
   let sazumi_active_extracted_fonts = [];
   let sazumi_screen_glyph_bank = [];
+  let sazumi_bundled_fonts_promise = null;
 
   const sazumi_builtin_fonts = [
+    {
+      sazumi_font_id: "builtin_sans",
+      sazumi_display_name: "Native Sans",
+      sazumi_family_name: "Native Sans",
+      sazumi_css_family: "sans-serif",
+      sazumi_weight: 0,
+      sazumi_is_variable: true,
+      sazumi_italic: false,
+      sazumi_source: "system"
+    },
     {
       sazumi_font_id: "builtin_system",
       sazumi_display_name: "System UI",
@@ -58,6 +69,26 @@
       sazumi_display_name: "DM Sans",
       sazumi_family_name: "DM Sans",
       sazumi_css_family: '"SazumiMatchDMSans", system-ui, sans-serif',
+      sazumi_weight: 0,
+      sazumi_is_variable: false,
+      sazumi_italic: false,
+      sazumi_source: "builtin"
+    },
+    {
+      sazumi_font_id: "builtin_poppins",
+      sazumi_display_name: "Poppins",
+      sazumi_family_name: "Poppins",
+      sazumi_css_family: '"SazumiMatchPoppins", system-ui, sans-serif',
+      sazumi_weight: 0,
+      sazumi_is_variable: false,
+      sazumi_italic: false,
+      sazumi_source: "builtin"
+    },
+    {
+      sazumi_font_id: "builtin_opensans",
+      sazumi_display_name: "Open Sans",
+      sazumi_family_name: "Open Sans",
+      sazumi_css_family: '"SazumiMatchOpenSans", system-ui, sans-serif',
       sazumi_weight: 0,
       sazumi_is_variable: false,
       sazumi_italic: false,
@@ -125,6 +156,32 @@
     return String(name || "font").replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 28);
   }
 
+  function sazumi_preload_bundled_fonts() {
+    if (sazumi_bundled_fonts_promise) return sazumi_bundled_fonts_promise;
+    if (!document.fonts || typeof document.fonts.load !== "function") {
+      sazumi_bundled_fonts_promise = Promise.resolve();
+      return sazumi_bundled_fonts_promise;
+    }
+    const specs = [
+      ["SazumiMatchRoboto", [300, 400, 500, 600, 700]],
+      ["SazumiMatchInter", [400, 500, 600, 700]],
+      ["SazumiMatchJakarta", [400, 500, 600, 700]],
+      ["SazumiMatchDMSans", [400, 500, 700]],
+      ["SazumiMatchPoppins", [400, 500, 600, 700]],
+      ["SazumiMatchOpenSans", [400, 500, 600, 700]]
+    ];
+    const jobs = [];
+    for (let i = 0; i < specs.length; i++) {
+      const fam = specs[i][0];
+      const weights = specs[i][1];
+      for (let k = 0; k < weights.length; k++) {
+        jobs.push(document.fonts.load(`${weights[k]} 24px "${fam}"`).catch(() => null));
+      }
+    }
+    sazumi_bundled_fonts_promise = Promise.all(jobs).then(() => true);
+    return sazumi_bundled_fonts_promise;
+  }
+
   function sazumi_sync_source_bitmap(img, width, height) {
     sazumi_source_canvas.width = width;
     sazumi_source_canvas.height = height;
@@ -141,11 +198,10 @@
     return sazumi_rgb_to_hex(data[0], data[1], data[2]);
   }
 
-  async function sazumi_register_extracted_fonts(fontList) {
+  async function sazumi_load_font_descriptors(fontList) {
     const list = Array.isArray(fontList) ? fontList : [];
     const ready = [];
     if (typeof FontFace !== "function" || !document.fonts) {
-      sazumi_active_extracted_fonts = [];
       return ready;
     }
 
@@ -191,12 +247,40 @@
     });
 
     await Promise.all(jobs);
+    return ready;
+  }
+
+  async function sazumi_register_extracted_fonts(fontList) {
+    await sazumi_preload_bundled_fonts();
+    const ready = await sazumi_load_font_descriptors(fontList);
     sazumi_active_extracted_fonts = ready;
     return ready;
   }
 
+  async function sazumi_register_preview_fonts(fontList) {
+    return sazumi_load_font_descriptors(fontList);
+  }
+
   function sazumi_get_available_fonts() {
     return [...sazumi_active_extracted_fonts, ...sazumi_builtin_fonts];
+  }
+
+  function sazumi_median_rgb(rgbaList) {
+    const n = rgbaList.length;
+    if (!n) return [12, 12, 16];
+    const rs = new Uint8Array(n);
+    const gs = new Uint8Array(n);
+    const bs = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      rs[i] = rgbaList[i][0];
+      gs[i] = rgbaList[i][1];
+      bs[i] = rgbaList[i][2];
+    }
+    rs.sort();
+    gs.sort();
+    bs.sort();
+    const mid = n >> 1;
+    return [rs[mid], gs[mid], bs[mid]];
   }
 
   function sazumi_index_screen_glyph_bank(nodes) {
@@ -206,7 +290,7 @@
     for (let i = 0; i < limit; i++) {
       const n = nodes[i];
       if (!n || !n.sazumi_text || n.sazumi_text.length > 32) continue;
-      const orig = sazumi_extract_original_mask(n);
+      const orig = sazumi_extract_original_patch(n);
       if (!orig) continue;
       const atlas = sazumi_build_node_glyph_atlas(orig, n.sazumi_text);
       if (atlas && atlas.glyphs.size > 0) {
@@ -214,7 +298,7 @@
           nodeId: n.sazumi_id,
           tightH: orig.tightH,
           h: atlas.h,
-          fgHex: n.sazumi_orig_fg_hex || n.sazumi_fg_hex || "#FFFFFF",
+          fgHex: orig.peakFgHex || n.sazumi_orig_fg_hex || n.sazumi_fg_hex || "#FFFFFF",
           glyphs: atlas.glyphs
         });
       }
@@ -233,7 +317,7 @@
       const b = sazumi_screen_glyph_bank[i];
       if (!b.glyphs.has(ch)) continue;
       const hErr = Math.abs(b.tightH - targetTightH) / Math.max(1, targetTightH);
-      if (hErr > 0.085) continue;
+      if (hErr > 0.075) continue;
       const bFg = sazumi_hex_to_rgb(b.fgHex);
       const colorErr = sazumi_rgb_dist(nodeFg[0], nodeFg[1], nodeFg[2], bFg[0], bFg[1], bFg[2]);
       const score = hErr * 100 + colorErr * 0.05;
@@ -245,21 +329,66 @@
     return best;
   }
 
-  function sazumi_solve_exact_font_size(text, cssFamily, weight, italic, targetH) {
+  function sazumi_measure_tracked(text, cssFamily, weight, italic, fontPx, tracking) {
     const stylePrefix = italic ? "italic " : "";
-    let fontPx = sazumi_clamp(targetH / 0.72, 9, targetH * 1.9);
+    sazumi_probe_ctx.font = `${stylePrefix}${weight} ${fontPx}px ${cssFamily}`;
     sazumi_probe_ctx.textAlign = "left";
     sazumi_probe_ctx.textBaseline = "alphabetic";
 
-    let metrics = null;
+    if (!tracking || Math.abs(tracking) < 0.03 || text.length <= 1) {
+      const m = sazumi_probe_ctx.measureText(text);
+      const lb = m.actualBoundingBoxLeft || 0;
+      const rb = m.actualBoundingBoxRight || m.width || 0;
+      const asc = m.actualBoundingBoxAscent || fontPx * 0.72;
+      const desc = m.actualBoundingBoxDescent || 0;
+      return {
+        fontPx,
+        ascent: asc,
+        descent: desc,
+        renderedH: asc + desc,
+        leftBearing: lb,
+        width: lb + rb || m.width || fontPx,
+        advanceW: m.width || lb + rb || fontPx
+      };
+    }
+
+    const chars = Array.from(text);
+    let cursor = 0;
+    let maxAsc = 0;
+    let maxDesc = 0;
+    let firstLb = 0;
+    let maxRight = 0;
+
+    for (let i = 0; i < chars.length; i++) {
+      const cm = sazumi_probe_ctx.measureText(chars[i]);
+      if (i === 0) firstLb = cm.actualBoundingBoxLeft || 0;
+      const asc = cm.actualBoundingBoxAscent || 0;
+      const desc = cm.actualBoundingBoxDescent || 0;
+      if (asc > maxAsc) maxAsc = asc;
+      if (desc > maxDesc) maxDesc = desc;
+      const rEdge = cursor + (cm.actualBoundingBoxRight || cm.width);
+      if (rEdge > maxRight) maxRight = rEdge;
+      cursor += cm.width + (i < chars.length - 1 ? tracking : 0);
+    }
+
+    const asc = maxAsc || fontPx * 0.72;
+    return {
+      fontPx,
+      ascent: asc,
+      descent: maxDesc,
+      renderedH: asc + maxDesc,
+      leftBearing: firstLb,
+      width: Math.max(1, firstLb + maxRight),
+      advanceW: Math.max(1, cursor)
+    };
+  }
+
+  function sazumi_solve_exact_font_size(text, cssFamily, weight, italic, targetH) {
+    let fontPx = sazumi_clamp(targetH / 0.72, 9, targetH * 1.9);
     for (let iter = 0; iter < 3; iter++) {
-      sazumi_probe_ctx.font = `${stylePrefix}${weight} ${fontPx}px ${cssFamily}`;
-      metrics = sazumi_probe_ctx.measureText(text);
-      const asc = metrics.actualBoundingBoxAscent || 0;
-      const desc = metrics.actualBoundingBoxDescent || 0;
-      const renderedH = asc + desc;
-      if (renderedH > 2) {
-        const nextPx = sazumi_clamp(fontPx * (targetH / renderedH), 9, targetH * 1.95);
+      const m = sazumi_measure_tracked(text, cssFamily, weight, italic, fontPx, 0);
+      if (m.renderedH > 2) {
+        const nextPx = sazumi_clamp(fontPx * (targetH / m.renderedH), 9, targetH * 1.95);
         if (Math.abs(nextPx - fontPx) < 0.1) {
           fontPx = nextPx;
           break;
@@ -269,23 +398,11 @@
         break;
       }
     }
-
-    sazumi_probe_ctx.font = `${stylePrefix}${weight} ${fontPx}px ${cssFamily}`;
-    metrics = sazumi_probe_ctx.measureText(text);
-    const asc = metrics.actualBoundingBoxAscent || fontPx * 0.72;
-    const width =
-      (metrics.actualBoundingBoxLeft || 0) + (metrics.actualBoundingBoxRight || 0) ||
-      metrics.width ||
-      targetH;
-    return {
-      fontPx: Math.round(fontPx * 10) / 10,
-      ascent: asc,
-      leftBearing: metrics.actualBoundingBoxLeft || 0,
-      width
-    };
+    const rounded = Math.round(fontPx * 10) / 10;
+    return sazumi_measure_tracked(text, cssFamily, weight, italic, rounded, 0);
   }
 
-  function sazumi_extract_original_mask(node) {
+  function sazumi_extract_original_patch(node) {
     const sw = sazumi_source_canvas.width;
     const sh = sazumi_source_canvas.height;
     if (!sw || !sh) return null;
@@ -299,38 +416,111 @@
     if (w < 4 || h < 6 || w * h > 240000) return null;
 
     const raw = sazumi_source_ctx.getImageData(inkL, inkT, w, h).data;
-    const topRgb = sazumi_hex_to_rgb(node.sazumi_bg_top_hex || node.sazumi_bg_hex);
-    const botRgb = sazumi_hex_to_rgb(node.sazumi_bg_bottom_hex || node.sazumi_bg_hex);
+    const topSampleY = sazumi_clamp(inkT - 2, 0, sh - 1);
+    const botSampleY = sazumi_clamp(inkB + 1, 0, sh - 1);
+    const topStrip = sazumi_source_ctx.getImageData(inkL, topSampleY, w, 1).data;
+    const botStrip = sazumi_source_ctx.getImageData(inkL, botSampleY, w, 1).data;
 
-    const dists = new Float32Array(w * h);
-    let maxD = 1;
-    for (let y = 0; y < h; y++) {
-      const ty = h > 1 ? y / (h - 1) : 0.5;
-      const bgR = topRgb[0] + (botRgb[0] - topRgb[0]) * ty;
-      const bgG = topRgb[1] + (botRgb[1] - topRgb[1]) * ty;
-      const bgB = topRgb[2] + (botRgb[2] - topRgb[2]) * ty;
-      const rowOff = y * w;
-      for (let x = 0; x < w; x++) {
-        const p = (rowOff + x) * 4;
-        const d = sazumi_rgb_dist(raw[p], raw[p + 1], raw[p + 2], bgR, bgG, bgB);
-        dists[rowOff + x] = d;
-        if (d > maxD) maxD = d;
+    const topSamples = [];
+    const botSamples = [];
+    for (let x = 0; x < w; x++) {
+      const p = x * 4;
+      topSamples.push([topStrip[p], topStrip[p + 1], topStrip[p + 2]]);
+      botSamples.push([botStrip[p], botStrip[p + 1], botStrip[p + 2]]);
+    }
+    const topRgb = topSamples.length
+      ? sazumi_median_rgb(topSamples)
+      : sazumi_hex_to_rgb(node.sazumi_bg_top_hex || node.sazumi_bg_hex);
+    const botRgb = botSamples.length
+      ? sazumi_median_rgb(botSamples)
+      : sazumi_hex_to_rgb(node.sazumi_bg_bottom_hex || node.sazumi_bg_hex);
+
+    const topColR = new Float32Array(w);
+    const topColG = new Float32Array(w);
+    const topColB = new Float32Array(w);
+    const botColR = new Float32Array(w);
+    const botColG = new Float32Array(w);
+    const botColB = new Float32Array(w);
+
+    for (let x = 0; x < w; x++) {
+      const p = x * 4;
+      const dTop = sazumi_rgb_dist(topStrip[p], topStrip[p + 1], topStrip[p + 2], topRgb[0], topRgb[1], topRgb[2]);
+      if (dTop <= 28) {
+        topColR[x] = topStrip[p];
+        topColG[x] = topStrip[p + 1];
+        topColB[x] = topStrip[p + 2];
+      } else {
+        topColR[x] = topRgb[0];
+        topColG[x] = topRgb[1];
+        topColB[x] = topRgb[2];
+      }
+
+      const dBot = sazumi_rgb_dist(botStrip[p], botStrip[p + 1], botStrip[p + 2], botRgb[0], botRgb[1], botRgb[2]);
+      if (dBot <= 28) {
+        botColR[x] = botStrip[p];
+        botColG[x] = botStrip[p + 1];
+        botColB[x] = botStrip[p + 2];
+      } else {
+        botColR[x] = botRgb[0];
+        botColG[x] = botRgb[1];
+        botColB[x] = botRgb[2];
       }
     }
 
-    const coreHalf = maxD * 0.42;
+    const cleanBg = new Uint8ClampedArray(w * h * 4);
+    const dists = new Float32Array(w * h);
+    let maxD = 1;
+    let origEnergy = 0;
+
+    for (let y = 0; y < h; y++) {
+      const ty = h > 1 ? y / (h - 1) : 0.5;
+      const rowOff = y * w;
+      for (let x = 0; x < w; x++) {
+        const bgR = topColR[x] + (botColR[x] - topColR[x]) * ty;
+        const bgG = topColG[x] + (botColG[x] - topColG[x]) * ty;
+        const bgB = topColB[x] + (botColB[x] - topColB[x]) * ty;
+        const idx = rowOff + x;
+        const p = idx * 4;
+        cleanBg[p] = Math.round(bgR);
+        cleanBg[p + 1] = Math.round(bgG);
+        cleanBg[p + 2] = Math.round(bgB);
+        cleanBg[p + 3] = 255;
+        const d = sazumi_rgb_dist(raw[p], raw[p + 1], raw[p + 2], bgR, bgG, bgB);
+        dists[idx] = d;
+        if (d > maxD) maxD = d;
+        origEnergy += Math.abs(raw[p] - cleanBg[p]) + Math.abs(raw[p + 1] - cleanBg[p + 1]) + Math.abs(raw[p + 2] - cleanBg[p + 2]);
+      }
+    }
+
+    const cleanBgImg = new ImageData(cleanBg, w, h);
+
+    const coreHalf = maxD * 0.30;
     let tightT = h;
     let tightB = 0;
+    const peakSamples = [];
+    const peakCut = maxD * 0.74;
+
     for (let y = 0; y < h; y++) {
       const rowOff = y * w;
       for (let x = 0; x < w; x++) {
-        if (dists[rowOff + x] >= coreHalf) {
+        const idx = rowOff + x;
+        const d = dists[idx];
+        if (d >= coreHalf) {
           if (y < tightT) tightT = y;
           if (y > tightB) tightB = y;
         }
+        if (d >= peakCut) {
+          const p = idx * 4;
+          peakSamples.push([raw[p], raw[p + 1], raw[p + 2]]);
+        }
       }
     }
+
     const tightH = tightB >= tightT ? tightB - tightT + 1 : h;
+    const peakRgb = peakSamples.length >= 4
+      ? sazumi_median_rgb(peakSamples)
+      : sazumi_hex_to_rgb(node.sazumi_orig_fg_hex || node.sazumi_fg_hex || "#FFFFFF");
+    const peakFgHex = sazumi_rgb_to_hex(peakRgb[0], peakRgb[1], peakRgb[2]);
 
     const floorD = Math.min(18, maxD * 0.14);
     const span = Math.max(12, maxD - floorD);
@@ -345,6 +535,10 @@
     return {
       mask,
       raw,
+      cleanBg,
+      cleanBgImg,
+      origEnergy: origEnergy || 1,
+      peakFgHex,
       sumOrig: sumOrig || 1,
       w,
       h,
@@ -407,14 +601,23 @@
       const ch = chars[i];
       if (/\s/.test(ch)) {
         sawSpace = true;
-        slots[i] = { isSpace: true, x0: prevSegIdx >= 0 ? segments[prevSegIdx].x1 + 1 : 0, x1: 0 };
+        const sx0 = prevSegIdx >= 0 ? segments[prevSegIdx].x1 + 1 : 0;
+        slots[i] = { isSpace: true, ch, x0: sx0, x1: sx0, cellX0: sx0, cellX1: sx0 };
         continue;
       }
       const seg = segments[nonSpaceIdx];
-      slots[i] = { isSpace: false, ch, x0: seg.x0, x1: seg.x1 };
+      slots[i] = {
+        isSpace: false,
+        ch,
+        x0: seg.x0,
+        x1: seg.x1,
+        cellX0: seg.x0,
+        cellX1: seg.x1
+      };
 
       if (sawSpace && i > 0 && slots[i - 1] && slots[i - 1].isSpace) {
         slots[i - 1].x1 = Math.max(slots[i - 1].x0, seg.x0 - 1);
+        slots[i - 1].cellX1 = slots[i - 1].x1;
       }
 
       if (prevSegIdx >= 0) {
@@ -446,7 +649,23 @@
     const avgGap = charGaps.length ? charGaps[charGaps.length >> 1] : Math.max(1, Math.round(h * 0.08));
     const spaceW = spaceGaps.length ? spaceGaps[spaceGaps.length >> 1] : Math.max(4, Math.round(h * 0.28));
 
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      if (!s || s.isSpace) continue;
+      let leftMid = Math.max(0, s.x0 - avgGap * 0.5);
+      let rightMid = Math.min(w - 1, s.x1 + avgGap * 0.5);
+      if (i > 0 && slots[i - 1] && !slots[i - 1].isSpace) {
+        leftMid = (slots[i - 1].x1 + s.x0) * 0.5;
+      }
+      if (i + 1 < slots.length && slots[i + 1] && !slots[i + 1].isSpace) {
+        rightMid = (s.x1 + slots[i + 1].x0) * 0.5;
+      }
+      s.cellX0 = leftMid;
+      s.cellX1 = rightMid;
+    }
+
     return {
+      mode: "pixel",
       glyphs,
       slots,
       h,
@@ -455,6 +674,114 @@
       inkT: orig.inkT,
       avgGap,
       spaceW
+    };
+  }
+
+  function sazumi_build_font_guided_slots(orig, text, winner) {
+    if (!orig || !text || !winner) return null;
+    const chars = Array.from(text);
+    if (chars.length < 2 || chars.length * 2 > orig.w) return null;
+
+    const w = orig.w;
+    const h = orig.h;
+    const colSum = new Float32Array(w);
+    const colPeak = new Float32Array(w);
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      let pk = 0;
+      for (let y = 0; y < h; y++) {
+        const a = orig.mask[y * w + x];
+        s += a;
+        if (a > pk) pk = a;
+      }
+      colSum[x] = s;
+      colPeak[x] = pk;
+    }
+
+    const stylePrefix = winner.cand.italic ? "italic " : "";
+    const tracking = winner.tracking || 0;
+    sazumi_probe_ctx.font = `${stylePrefix}${winner.cand.weight} ${winner.solved.fontPx}px ${winner.cand.css}`;
+    sazumi_probe_ctx.textAlign = "left";
+    sazumi_probe_ctx.textBaseline = "alphabetic";
+
+    const rawEdges = new Array(chars.length + 1);
+    rawEdges[0] = 0;
+    if (Math.abs(tracking) < 0.03) {
+      for (let k = 1; k <= chars.length; k++) {
+        rawEdges[k] = sazumi_probe_ctx.measureText(chars.slice(0, k).join("")).width;
+      }
+    } else {
+      let cur = 0;
+      for (let k = 0; k < chars.length; k++) {
+        cur += sazumi_probe_ctx.measureText(chars[k]).width;
+        if (k < chars.length - 1) cur += tracking;
+        rawEdges[k + 1] = cur;
+      }
+    }
+
+    const totalAdv = Math.max(1, rawEdges[chars.length]);
+    const scaleToOrig = w / totalAdv;
+    const cuts = new Array(chars.length + 1);
+    cuts[0] = 0;
+    cuts[chars.length] = w;
+
+    for (let k = 1; k < chars.length; k++) {
+      const est = rawEdges[k] * scaleToOrig;
+      const minX = Math.max(Math.round(cuts[k - 1]) + 1, Math.floor(est) - 3);
+      const maxX = Math.min(w - 1, Math.ceil(est) + 3);
+      let bestX = sazumi_clamp(Math.round(est), minX, Math.max(minX, maxX));
+      let bestCost = Infinity;
+      for (let x = minX; x <= maxX; x++) {
+        const cost = colSum[x] + Math.abs(x - est) * 0.09;
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestX = x;
+        }
+      }
+      cuts[k] = bestX;
+    }
+
+    const glyphs = new Map();
+    const slots = new Array(chars.length);
+
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const cellX0 = cuts[i];
+      const cellX1 = Math.max(cellX0, cuts[i + 1] - 1);
+      if (/\s/.test(ch)) {
+        slots[i] = { isSpace: true, ch, x0: cellX0, x1: cellX1, cellX0, cellX1 };
+        continue;
+      }
+      let tx0 = cellX0;
+      let tx1 = cellX1;
+      while (tx0 < tx1 && colPeak[tx0] < 0.12) tx0++;
+      while (tx1 > tx0 && colPeak[tx1] < 0.12) tx1--;
+      slots[i] = { isSpace: false, ch, x0: tx0, x1: tx1, cellX0, cellX1 };
+
+      const leftClean = tx0 === 0 || colPeak[Math.max(0, tx0 - 1)] < 0.52;
+      const rightClean = tx1 >= w - 1 || colPeak[Math.min(w - 1, tx1 + 1)] < 0.52;
+      const gw = tx1 - tx0 + 1;
+      if (leftClean && rightClean && !glyphs.has(ch) && gw >= 1 && gw <= h * 1.45) {
+        const alpha = new Float32Array(gw * h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < gw; x++) {
+            alpha[y * gw + x] = orig.mask[y * w + (tx0 + x)];
+          }
+        }
+        glyphs.set(ch, { w: gw, h, alpha });
+      }
+    }
+
+    return {
+      mode: "guided",
+      glyphs,
+      slots,
+      h,
+      tightH: orig.tightH,
+      inkL: orig.inkL,
+      inkT: orig.inkT,
+      avgGap: Math.max(1, Math.round(h * 0.06)),
+      spaceW: Math.max(4, Math.round(h * 0.28))
     };
   }
 
@@ -476,13 +803,13 @@
     ctx.drawImage(sazumi_stamp_canvas, Math.round(x), Math.round(y));
   }
 
-  function sazumi_render_probe_text(text, cssFamily, weight, italic, fontPx, x, y, tracking) {
+  function sazumi_render_probe_text(text, cssFamily, weight, italic, fontPx, x, y, tracking, fillHex) {
     const stylePrefix = italic ? "italic " : "";
     sazumi_probe_ctx.font = `${stylePrefix}${weight} ${fontPx}px ${cssFamily}`;
-    sazumi_probe_ctx.fillStyle = "#FFFFFF";
+    sazumi_probe_ctx.fillStyle = fillHex || "#FFFFFF";
     sazumi_probe_ctx.textAlign = "left";
     sazumi_probe_ctx.textBaseline = "alphabetic";
-    if (!tracking || Math.abs(tracking) < 0.04) {
+    if (!tracking || Math.abs(tracking) < 0.03) {
       sazumi_probe_ctx.fillText(text, x, y);
       return;
     }
@@ -494,25 +821,35 @@
     }
   }
 
-  function sazumi_score_candidate_mask(orig, text, cssFamily, weight, italic, solved, tracking) {
+  function sazumi_score_candidate_rgb(orig, text, cssFamily, weight, italic, solved, tracking, fgHex, searchMode) {
     const pw = orig.w;
     const ph = orig.h;
-    const effectiveW = solved.width + (tracking || 0) * Math.max(0, text.length - 1);
-    const widthRatio = effectiveW / Math.max(1, pw);
-    if (widthRatio < 0.74 || widthRatio > 1.32) {
+    const widthRatio = solved.width / Math.max(1, pw);
+    if (widthRatio < 0.70 || widthRatio > 1.38) {
       return { score: 0, bestDy: 0, bestDx: 0 };
     }
 
-    sazumi_probe_canvas.width = pw;
-    sazumi_probe_canvas.height = ph;
+    if (sazumi_probe_canvas.width !== pw || sazumi_probe_canvas.height !== ph) {
+      sazumi_probe_canvas.width = pw;
+      sazumi_probe_canvas.height = ph;
+    }
+
+    const dxMin = searchMode === 2 ? -1 : 0;
+    const dxMax = searchMode === 2 ? 1 : 0;
+    const dyMin = searchMode >= 1 ? -1 : 0;
+    const dyMax = searchMode >= 1 ? 1 : 0;
+    const raw = orig.raw;
+    const bg = orig.cleanBg;
+    const byteLen = raw.length;
+    const widthFactor = 1 - Math.min(0.35, Math.abs(1 - widthRatio) * 0.65);
 
     let bestScore = -1;
     let bestDy = 0;
     let bestDx = 0;
 
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        sazumi_probe_ctx.clearRect(0, 0, pw, ph);
+    for (let dy = dyMin; dy <= dyMax; dy++) {
+      for (let dx = dxMin; dx <= dxMax; dx++) {
+        sazumi_probe_ctx.putImageData(orig.cleanBgImg, 0, 0);
         sazumi_render_probe_text(
           text,
           cssFamily,
@@ -521,22 +858,27 @@
           solved.fontPx,
           solved.leftBearing + dx,
           orig.tightOffsetY + solved.ascent + dy,
-          tracking
+          tracking,
+          fgHex
         );
 
-        const data = sazumi_probe_ctx.getImageData(0, 0, pw, ph).data;
-        let inter = 0;
-        let sumCand = 0;
-        const len = orig.mask.length;
-        for (let i = 0; i < len; i++) {
-          const ca = data[i * 4 + 3] / 255;
-          const oa = orig.mask[i];
-          sumCand += ca;
-          inter += oa < ca ? oa : ca;
+        const cand = sazumi_probe_ctx.getImageData(0, 0, pw, ph).data;
+        let rgbDiff = 0;
+        let candEnergy = 0;
+        for (let p = 0; p < byteLen; p += 4) {
+          const dr = raw[p] - cand[p];
+          const dg = raw[p + 1] - cand[p + 1];
+          const db = raw[p + 2] - cand[p + 2];
+          rgbDiff += (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db);
+
+          const cr = cand[p] - bg[p];
+          const cg = cand[p + 1] - bg[p + 1];
+          const cb = cand[p + 2] - bg[p + 2];
+          candEnergy += (cr < 0 ? -cr : cr) + (cg < 0 ? -cg : cg) + (cb < 0 ? -cb : cb);
         }
-        const softDice = (2 * inter) / (orig.sumOrig + sumCand + 0.001);
-        const widthPenalty = 1 - Math.min(0.42, Math.abs(1 - widthRatio) * 0.88);
-        const total = softDice * widthPenalty;
+
+        const rgbSim = Math.max(0, 1 - rgbDiff / (orig.origEnergy + candEnergy + 1));
+        const total = rgbSim * widthFactor;
         if (total > bestScore) {
           bestScore = total;
           bestDy = dy;
@@ -554,7 +896,7 @@
     sazumi_probe_canvas.width = pw;
     sazumi_probe_canvas.height = ph;
     sazumi_probe_ctx.clearRect(0, 0, pw, ph);
-    sazumi_render_probe_text(text, cssFamily, weight, italic, fontPx, x, y, tracking);
+    sazumi_render_probe_text(text, cssFamily, weight, italic, fontPx, x, y, tracking, "#FFFFFF");
     const data = sazumi_probe_ctx.getImageData(0, 0, pw, ph).data;
     const rs = [];
     const gs = [];
@@ -588,9 +930,15 @@
     return sazumi_rgb_to_hex(rs[mid], gs[mid], bs[mid]);
   }
 
+  function sazumi_compute_exact_tracking(origW, solvedW, charCount) {
+    if (charCount < 2) return 0;
+    const rawTr = (origW - solvedW) / (charCount - 1);
+    return Math.round(sazumi_clamp(rawTr, -2.5, 4.5) * 100) / 100;
+  }
+
   function sazumi_match_node_font(node) {
     if (!node || !node.sazumi_text) return node;
-    const orig = sazumi_extract_original_mask(node);
+    const orig = sazumi_extract_original_patch(node);
     const estW = Number(node.sazumi_font_weight) || 400;
     const targetH = Math.max(6, (node.sazumi_ink_bottom ?? node.sazumi_bottom) - (node.sazumi_ink_top ?? node.sazumi_top));
 
@@ -602,13 +950,16 @@
         false,
         targetH
       );
-      node.sazumi_font_id = "builtin_system";
-      node.sazumi_font_label = "System UI";
+      node.sazumi_font_id = "builtin_sans";
+      node.sazumi_font_label = "Native Sans";
       node.sazumi_font_css = sazumi_builtin_fonts[0].sazumi_css_family;
       node.sazumi_font_source = "system";
       node.sazumi_font_match_pct = 86;
       node.sazumi_font_px = solved.fontPx;
       node.sazumi_orig_font_px = solved.fontPx;
+      node.sazumi_left_bearing = solved.leftBearing;
+      node.sazumi_orig_left_bearing = solved.leftBearing;
+      node.sazumi_orig_advance_w = solved.advanceW;
       node.sazumi_baseline_y = Math.round(((node.sazumi_ink_top ?? node.sazumi_top) + solved.ascent) * 10) / 10;
       node.sazumi_orig_baseline_y = node.sazumi_baseline_y;
       node.sazumi_glyph_atlas = null;
@@ -616,13 +967,14 @@
       return node;
     }
 
-    node.sazumi_glyph_atlas = sazumi_build_node_glyph_atlas(orig, node.sazumi_text);
-
+    const text = node.sazumi_text;
+    const charCount = Array.from(text).length;
     const probeWeights = [300, 400, 500, 600, 700, 800];
     const candidates = [];
 
     for (let i = 0; i < sazumi_active_extracted_fonts.length; i++) {
       const f = sazumi_active_extracted_fonts[i];
+      const tieBonus = f.sazumi_source === "apk" ? 0.002 : 0.001;
       if (f.sazumi_is_variable) {
         for (let k = 0; k < probeWeights.length; k++) {
           candidates.push({
@@ -632,7 +984,7 @@
             weight: probeWeights[k],
             italic: f.sazumi_italic,
             source: f.sazumi_source,
-            bonus: f.sazumi_source === "apk" ? 0.022 : 0.012
+            bonus: tieBonus
           });
         }
       } else {
@@ -643,116 +995,158 @@
           weight: f.sazumi_weight,
           italic: f.sazumi_italic,
           source: f.sazumi_source,
-          bonus: f.sazumi_source === "apk" ? 0.022 : 0.012
+          bonus: tieBonus
         });
       }
     }
 
-    for (let i = 0; i < probeWeights.length; i++) {
-      candidates.push({
-        id: "builtin_system",
-        label: "System UI",
-        css: sazumi_builtin_fonts[0].sazumi_css_family,
-        weight: probeWeights[i],
-        italic: false,
-        source: "system",
-        bonus: 0.008
-      });
-    }
-
     const bankSpecs = [
-      { idx: 1, weights: [300, 400, 500, 600, 700] },
-      { idx: 2, weights: [400, 500, 600, 700] },
-      { idx: 3, weights: [400, 500, 600, 700] },
-      { idx: 4, weights: [400, 500, 700] }
+      { id: "builtin_sans", weights: [300, 400, 500, 600, 700, 800], source: "system", bonus: 0.001 },
+      { id: "builtin_system", weights: [300, 400, 500, 600, 700, 800], source: "system", bonus: 0.001 },
+      { id: "builtin_roboto", weights: [300, 400, 500, 600, 700], source: "bank", bonus: 0 },
+      { id: "builtin_inter", weights: [400, 500, 600, 700], source: "bank", bonus: 0 },
+      { id: "builtin_jakarta", weights: [400, 500, 600, 700], source: "bank", bonus: 0 },
+      { id: "builtin_dmsans", weights: [400, 500, 700], source: "bank", bonus: 0 },
+      { id: "builtin_poppins", weights: [400, 500, 600, 700], source: "bank", bonus: 0 },
+      { id: "builtin_opensans", weights: [400, 500, 600, 700], source: "bank", bonus: 0 },
+      { id: "builtin_condensed", weights: [400, 500, 700], source: "bank", bonus: 0 },
+      { id: "builtin_mono", weights: [400, 500, 700], source: "bank", bonus: 0 },
+      { id: "builtin_serif", weights: [400, 700], source: "bank", bonus: 0 }
     ];
+
     for (let b = 0; b < bankSpecs.length; b++) {
-      const bf = sazumi_builtin_fonts[bankSpecs[b].idx];
-      const ws = bankSpecs[b].weights;
-      for (let wi = 0; wi < ws.length; wi++) {
+      const spec = bankSpecs[b];
+      const bf = sazumi_builtin_fonts.find((f) => f.sazumi_font_id === spec.id);
+      if (!bf) continue;
+      for (let wi = 0; wi < spec.weights.length; wi++) {
         candidates.push({
           id: bf.sazumi_font_id,
           label: bf.sazumi_display_name,
           css: bf.sazumi_css_family,
-          weight: ws[wi],
+          weight: spec.weights[wi],
           italic: false,
-          source: "bank",
-          bonus: 0.003
+          source: spec.source,
+          bonus: spec.bonus
         });
       }
     }
 
+    const stage1Fg = orig.peakFgHex || node.sazumi_orig_fg_hex || node.sazumi_fg_hex || "#FFFFFF";
     const scored = [];
+
     for (let i = 0; i < candidates.length; i++) {
       const cand = candidates[i];
-      const solved = sazumi_solve_exact_font_size(
-        node.sazumi_text,
-        cand.css,
-        cand.weight,
-        cand.italic,
-        orig.tightH
-      );
-      const evalRes = sazumi_score_candidate_mask(
-        orig,
-        node.sazumi_text,
-        cand.css,
-        cand.weight,
-        cand.italic,
-        solved,
-        0
-      );
-      scored.push({ cand, solved, evalRes, tracking: 0, ranked: evalRes.score + cand.bonus });
+      const solved0 = sazumi_solve_exact_font_size(text, cand.css, cand.weight, cand.italic, orig.tightH);
+      const ev0 = sazumi_score_candidate_rgb(orig, text, cand.css, cand.weight, cand.italic, solved0, 0, stage1Fg, 1);
+      let bestEntry = { cand, solved: solved0, evalRes: ev0, tracking: 0, ranked: ev0.score + cand.bonus };
+
+      if (charCount >= 2) {
+        const exactTr = sazumi_compute_exact_tracking(orig.w, solved0.width, charCount);
+        if (Math.abs(exactTr) >= 0.15) {
+          const solvedTr = sazumi_measure_tracked(text, cand.css, cand.weight, cand.italic, solved0.fontPx, exactTr);
+          const evTr = sazumi_score_candidate_rgb(orig, text, cand.css, cand.weight, cand.italic, solvedTr, exactTr, stage1Fg, 1);
+          const trPenalty = Math.min(0.012, Math.abs(exactTr) * 0.0035);
+          const rankedTr = evTr.score + cand.bonus - trPenalty;
+          if (rankedTr > bestEntry.ranked) {
+            bestEntry = { cand, solved: solvedTr, evalRes: evTr, tracking: exactTr, ranked: rankedTr };
+          }
+        }
+      }
+      scored.push(bestEntry);
     }
 
     scored.sort((a, b) => b.ranked - a.ranked);
-    const topPool = scored.slice(0, 4);
-    let winner = topPool[0] || null;
+    const topPool = scored.slice(0, 6);
 
-    const sizeMultipliers = [0.92, 0.95, 0.975, 1.0, 1.025, 1.05];
-    const trackSteps = [-0.4, 0, 0.4];
+    let lockedFg = stage1Fg;
+    if (topPool[0]) {
+      const lead = topPool[0];
+      lockedFg = sazumi_extract_core_fg_hex(
+        orig,
+        text,
+        lead.cand.css,
+        lead.cand.weight,
+        lead.cand.italic,
+        lead.solved.fontPx,
+        lead.solved.leftBearing,
+        orig.tightOffsetY + lead.solved.ascent + lead.evalRes.bestDy,
+        lead.tracking,
+        stage1Fg
+      );
+    }
+
+    const sizeMultipliers = [0.90, 0.94, 0.97, 1.0, 1.03, 1.06, 1.10, 1.14];
+    const stage2Candidates = [];
 
     for (let i = 0; i < topPool.length; i++) {
       const entry = topPool[i];
+      let bestForEntry = null;
       for (let mIdx = 0; mIdx < sizeMultipliers.length; mIdx++) {
-        const mult = sizeMultipliers[mIdx];
-        const testPx = Math.round(entry.solved.fontPx * mult * 10) / 10;
-        const stylePrefix = entry.cand.italic ? "italic " : "";
-        sazumi_probe_ctx.font = `${stylePrefix}${entry.cand.weight} ${testPx}px ${entry.cand.css}`;
-        sazumi_probe_ctx.textAlign = "left";
-        sazumi_probe_ctx.textBaseline = "alphabetic";
-        const tm = sazumi_probe_ctx.measureText(node.sazumi_text);
-        const testSolved = {
-          fontPx: testPx,
-          ascent: tm.actualBoundingBoxAscent || testPx * 0.72,
-          leftBearing: tm.actualBoundingBoxLeft || 0,
-          width: (tm.actualBoundingBoxLeft || 0) + (tm.actualBoundingBoxRight || 0) || tm.width
-        };
+        const testPx = Math.round(entry.solved.fontPx * sizeMultipliers[mIdx] * 10) / 10;
+        const solved0 = sazumi_measure_tracked(text, entry.cand.css, entry.cand.weight, entry.cand.italic, testPx, 0);
+        const ev0 = sazumi_score_candidate_rgb(orig, text, entry.cand.css, entry.cand.weight, entry.cand.italic, solved0, 0, lockedFg, 1);
+        const r0 = ev0.score + entry.cand.bonus;
+        if (!bestForEntry || r0 > bestForEntry.ranked) {
+          bestForEntry = { cand: entry.cand, solved: solved0, evalRes: ev0, tracking: 0, ranked: r0 };
+        }
 
-        for (let tIdx = 0; tIdx < trackSteps.length; tIdx++) {
-          const tr = trackSteps[tIdx];
-          const ev = sazumi_score_candidate_mask(
-            orig,
-            node.sazumi_text,
-            entry.cand.css,
-            entry.cand.weight,
-            entry.cand.italic,
-            testSolved,
-            tr
-          );
-          const trPenalty = Math.abs(tr) > 0.05 ? 0.008 : 0;
-          const ranked = ev.score + entry.cand.bonus - trPenalty;
-          if (!winner || ranked > winner.ranked) {
-            winner = { cand: entry.cand, solved: testSolved, evalRes: ev, tracking: tr, ranked };
+        if (charCount >= 2) {
+          const exactTr = sazumi_compute_exact_tracking(orig.w, solved0.width, charCount);
+          if (Math.abs(exactTr) >= 0.12) {
+            const solvedTr = sazumi_measure_tracked(text, entry.cand.css, entry.cand.weight, entry.cand.italic, testPx, exactTr);
+            const evTr = sazumi_score_candidate_rgb(orig, text, entry.cand.css, entry.cand.weight, entry.cand.italic, solvedTr, exactTr, lockedFg, 1);
+            const trPenalty = Math.min(0.012, Math.abs(exactTr) * 0.0035);
+            const rTr = evTr.score + entry.cand.bonus - trPenalty;
+            if (rTr > bestForEntry.ranked) {
+              bestForEntry = { cand: entry.cand, solved: solvedTr, evalRes: evTr, tracking: exactTr, ranked: rTr };
+            }
           }
+        }
+      }
+      if (bestForEntry) stage2Candidates.push(bestForEntry);
+    }
+
+    stage2Candidates.sort((a, b) => b.ranked - a.ranked);
+    const finePool = stage2Candidates.slice(0, 3);
+    const microMults = [0.99, 1.0, 1.01];
+    let winner = finePool[0] || topPool[0] || null;
+
+    for (let i = 0; i < finePool.length; i++) {
+      const entry = finePool[i];
+      for (let mi = 0; mi < microMults.length; mi++) {
+        const testPx = Math.round(entry.solved.fontPx * microMults[mi] * 10) / 10;
+        const testSolved = sazumi_measure_tracked(
+          text,
+          entry.cand.css,
+          entry.cand.weight,
+          entry.cand.italic,
+          testPx,
+          entry.tracking
+        );
+        const ev = sazumi_score_candidate_rgb(
+          orig,
+          text,
+          entry.cand.css,
+          entry.cand.weight,
+          entry.cand.italic,
+          testSolved,
+          entry.tracking,
+          lockedFg,
+          2
+        );
+        const trPenalty = Math.min(0.012, Math.abs(entry.tracking) * 0.0035);
+        const ranked = ev.score + entry.cand.bonus - trPenalty;
+        if (!winner || ranked > winner.ranked) {
+          winner = { cand: entry.cand, solved: testSolved, evalRes: ev, tracking: entry.tracking, ranked };
         }
       }
     }
 
     if (winner) {
-      const pct = Math.round(sazumi_clamp(winner.evalRes.score * 100, 58, 99));
+      const pct = Math.round(sazumi_clamp(winner.evalRes.score * 100, 60, 99));
       const matchedFg = sazumi_extract_core_fg_hex(
         orig,
-        node.sazumi_text,
+        text,
         winner.cand.css,
         winner.cand.weight,
         winner.cand.italic,
@@ -760,7 +1154,7 @@
         winner.solved.leftBearing + winner.evalRes.bestDx,
         orig.tightOffsetY + winner.solved.ascent + winner.evalRes.bestDy,
         winner.tracking,
-        node.sazumi_orig_fg_hex || node.sazumi_fg_hex
+        lockedFg
       );
 
       node.sazumi_fg_hex = matchedFg;
@@ -778,6 +1172,9 @@
       node.sazumi_orig_font_weight = winner.cand.weight;
       node.sazumi_font_px = winner.solved.fontPx;
       node.sazumi_orig_font_px = winner.solved.fontPx;
+      node.sazumi_left_bearing = Math.round(winner.solved.leftBearing * 10) / 10;
+      node.sazumi_orig_left_bearing = node.sazumi_left_bearing;
+      node.sazumi_orig_advance_w = Math.round(winner.solved.advanceW * 10) / 10;
       node.sazumi_baseline_y =
         Math.round((orig.inkT + orig.tightOffsetY + winner.solved.ascent + winner.evalRes.bestDy) * 10) / 10;
       node.sazumi_orig_baseline_y = node.sazumi_baseline_y;
@@ -789,6 +1186,9 @@
       node.sazumi_orig_tracking = winner.tracking;
       node.sazumi_tight_h = orig.tightH;
       node.sazumi_style_dirty = false;
+      node.sazumi_glyph_atlas =
+        sazumi_build_node_glyph_atlas(orig, text) ||
+        sazumi_build_font_guided_slots(orig, text, winner);
       node.sazumi_calibrated = true;
     }
 
@@ -799,7 +1199,7 @@
     const all = sazumi_get_available_fonts();
     const found = all.find((f) => f.sazumi_font_id === fontId);
     if (!found) return node;
-    const orig = sazumi_extract_original_mask(node);
+    const orig = sazumi_extract_original_patch(node);
     const targetH = orig
       ? orig.tightH
       : Math.max(6, (node.sazumi_ink_bottom ?? node.sazumi_bottom) - (node.sazumi_ink_top ?? node.sazumi_top));
@@ -817,11 +1217,14 @@
     node.sazumi_font_weight = weight;
     node.sazumi_font_italic = italic;
     node.sazumi_font_px = solved.fontPx;
+    node.sazumi_left_bearing = Math.round(solved.leftBearing * 10) / 10;
+    node.sazumi_orig_advance_w = Math.round(solved.advanceW * 10) / 10;
     node.sazumi_baseline_y = Math.round(((node.sazumi_ink_top ?? node.sazumi_top) + solved.ascent) * 10) / 10;
     node.sazumi_style_dirty = true;
 
     if (orig) {
-      const ev = sazumi_score_candidate_mask(orig, node.sazumi_text, css, weight, italic, solved, 0);
+      const fgHex = node.sazumi_orig_fg_hex || orig.peakFgHex || "#FFFFFF";
+      const ev = sazumi_score_candidate_rgb(orig, node.sazumi_text, css, weight, italic, solved, 0, fgHex, 2);
       node.sazumi_font_match_pct = Math.round(sazumi_clamp(ev.score * 100, 40, 99));
       node.sazumi_baseline_y = Math.round((orig.inkT + orig.tightOffsetY + solved.ascent + ev.bestDy) * 10) / 10;
       node.sazumi_sub_dx = ev.bestDx;
@@ -829,77 +1232,72 @@
     return node;
   }
 
-  function sazumi_median_rgb(rgbaList) {
-    const n = rgbaList.length;
-    if (!n) return [12, 12, 16];
-    const rs = new Uint8Array(n);
-    const gs = new Uint8Array(n);
-    const bs = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      rs[i] = rgbaList[i][0];
-      gs[i] = rgbaList[i][1];
-      bs[i] = rgbaList[i][2];
-    }
-    rs.sort();
-    gs.sort();
-    bs.sort();
-    const mid = n >> 1;
-    return [rs[mid], gs[mid], bs[mid]];
-  }
-
   function sazumi_restore_true_background(x, y, w, h, grain, node) {
     const sw = sazumi_source_canvas.width;
     const sh = sazumi_source_canvas.height;
+    const reqL = sazumi_clamp(Math.floor(x), 0, sw - 1);
+    const reqT = sazumi_clamp(Math.floor(y), 0, sh - 1);
+    const reqR = sazumi_clamp(Math.ceil(x + w), reqL + 1, sw);
+    const reqB = sazumi_clamp(Math.ceil(y + h), reqT + 1, sh);
+
     const pad = 2;
-    const bx = sazumi_clamp(Math.floor(x) - pad, 0, sw - 1);
-    const by = sazumi_clamp(Math.floor(y) - pad, 0, sh - 1);
-    const rx = sazumi_clamp(Math.ceil(x + w) + pad, bx + 2, sw);
-    const ry = sazumi_clamp(Math.ceil(y + h) + pad, by + 2, sh);
+    const bx = sazumi_clamp(reqL - pad, 0, sw - 1);
+    const by = sazumi_clamp(reqT - pad, 0, sh - 1);
+    const rx = sazumi_clamp(reqR + pad, bx + 2, sw);
+    const ry = sazumi_clamp(reqB + pad, by + 2, sh);
     const bw = rx - bx;
     const bh = ry - by;
 
     const srcData = sazumi_source_ctx.getImageData(bx, by, bw, bh).data;
     const total = bw * bh;
 
-    const borderSamples = [];
+    const topBorder = [];
+    const botBorder = [];
     for (let col = 0; col < bw; col++) {
       const pTop = col * 4;
       const pBot = ((bh - 1) * bw + col) * 4;
-      borderSamples.push([srcData[pTop], srcData[pTop + 1], srcData[pTop + 2]]);
-      borderSamples.push([srcData[pBot], srcData[pBot + 1], srcData[pBot + 2]]);
+      topBorder.push([srcData[pTop], srcData[pTop + 1], srcData[pTop + 2]]);
+      botBorder.push([srcData[pBot], srcData[pBot + 1], srcData[pBot + 2]]);
     }
-    for (let row = 1; row < bh - 1; row++) {
-      const pL = row * bw * 4;
-      const pR = (row * bw + (bw - 1)) * 4;
-      borderSamples.push([srcData[pL], srcData[pL + 1], srcData[pL + 2]]);
-      borderSamples.push([srcData[pR], srcData[pR + 1], srcData[pR + 2]]);
-    }
-    const medBg = sazumi_median_rgb(borderSamples);
+    const topMed = sazumi_median_rgb(topBorder);
+    const botMed = sazumi_median_rgb(botBorder);
+    const medBg = [
+      (topMed[0] + botMed[0]) * 0.5,
+      (topMed[1] + botMed[1]) * 0.5,
+      (topMed[2] + botMed[2]) * 0.5
+    ];
+
     const fgRgb = sazumi_hex_to_rgb(node.sazumi_orig_fg_hex || node.sazumi_fg_hex || "#FFFFFF");
     const fgBgDist = sazumi_rgb_dist(fgRgb[0], fgRgb[1], fgRgb[2], medBg[0], medBg[1], medBg[2]);
-    const inkDistThreshold = Math.max(16, fgBgDist * 0.17);
+    const inkDistThreshold = Math.max(15, fgBgDist * 0.16);
+
+    const innerL = reqL - bx;
+    const innerR = reqR - bx - 1;
+    const innerT = reqT - by;
+    const innerB = reqB - by - 1;
 
     const rawInk = new Uint8Array(total);
-    for (let row = 1; row < bh - 1; row++) {
+    for (let row = 0; row < bh; row++) {
+      const ty = bh > 1 ? row / (bh - 1) : 0.5;
+      const bgR = topMed[0] + (botMed[0] - topMed[0]) * ty;
+      const bgG = topMed[1] + (botMed[1] - topMed[1]) * ty;
+      const bgB = topMed[2] + (botMed[2] - topMed[2]) * ty;
       const rOff = row * bw;
-      for (let col = 1; col < bw - 1; col++) {
+      for (let col = 0; col < bw; col++) {
         const idx = rOff + col;
         const p = idx * 4;
-        const r = srcData[p];
-        const g = srcData[p + 1];
-        const b = srcData[p + 2];
-        const dBg = sazumi_rgb_dist(r, g, b, medBg[0], medBg[1], medBg[2]);
-        const dFg = sazumi_rgb_dist(r, g, b, fgRgb[0], fgRgb[1], fgRgb[2]);
-        if (dBg >= inkDistThreshold && dFg <= fgBgDist * 0.92) {
+        const dBg = sazumi_rgb_dist(srcData[p], srcData[p + 1], srcData[p + 2], bgR, bgG, bgB);
+        const dFg = sazumi_rgb_dist(srcData[p], srcData[p + 1], srcData[p + 2], fgRgb[0], fgRgb[1], fgRgb[2]);
+        if (dBg >= inkDistThreshold && dFg <= fgBgDist * 0.93) {
           rawInk[idx] = 1;
         }
       }
     }
 
     const mask = new Uint8Array(total);
-    for (let row = 1; row < bh - 1; row++) {
+    for (let row = Math.max(1, innerT); row <= Math.min(bh - 2, innerB); row++) {
       const rOff = row * bw;
-      for (let col = 1; col < bw - 1; col++) {
+      for (let col = Math.max(1, innerL); col <= Math.min(bw - 2, innerR); col++) {
         const idx = rOff + col;
         if (
           rawInk[idx] ||
@@ -923,15 +1321,32 @@
     const known = new Uint8Array(total);
     let unknownCount = 0;
 
-    for (let i = 0; i < total; i++) {
-      const p = i * 4;
-      R[i] = srcData[p];
-      G[i] = srcData[p + 1];
-      B[i] = srcData[p + 2];
-      if (!mask[i]) {
-        known[i] = 1;
-      } else {
-        unknownCount++;
+    for (let row = 0; row < bh; row++) {
+      const ty = bh > 1 ? row / (bh - 1) : 0.5;
+      const bgR = topMed[0] + (botMed[0] - topMed[0]) * ty;
+      const bgG = topMed[1] + (botMed[1] - topMed[1]) * ty;
+      const bgB = topMed[2] + (botMed[2] - topMed[2]) * ty;
+      const rOff = row * bw;
+      for (let col = 0; col < bw; col++) {
+        const idx = rOff + col;
+        const p = idx * 4;
+        if (!mask[idx]) {
+          if (rawInk[idx]) {
+            R[idx] = bgR;
+            G[idx] = bgG;
+            B[idx] = bgB;
+          } else {
+            R[idx] = srcData[p];
+            G[idx] = srcData[p + 1];
+            B[idx] = srcData[p + 2];
+          }
+          known[idx] = 1;
+        } else {
+          R[idx] = bgR;
+          G[idx] = bgG;
+          B[idx] = bgB;
+          unknownCount++;
+        }
       }
     }
 
@@ -987,16 +1402,6 @@
       unknownCount -= filledThisWave;
     }
 
-    if (unknownCount > 0) {
-      for (let i = 0; i < total; i++) {
-        if (!known[i]) {
-          R[i] = medBg[0];
-          G[i] = medBg[1];
-          B[i] = medBg[2];
-        }
-      }
-    }
-
     for (let pass = 0; pass < 8; pass++) {
       for (let row = 1; row < bh - 1; row++) {
         const rOff = row * bw;
@@ -1020,10 +1425,10 @@
     for (let i = 0; i < total; i++) {
       const p = i * 4;
       if (!mask[i]) {
-        dst[p] = srcData[p];
-        dst[p + 1] = srcData[p + 1];
-        dst[p + 2] = srcData[p + 2];
-        dst[p + 3] = 255;
+        dst[p] = 0;
+        dst[p + 1] = 0;
+        dst[p + 2] = 0;
+        dst[p + 3] = 0;
       } else {
         let r = R[i];
         let g = G[i];
@@ -1079,7 +1484,7 @@
   }
 
   function sazumi_draw_glyphs(ctx, text, x, y, align, tracking) {
-    if (!tracking || Math.abs(tracking) < 0.05) {
+    if (!tracking || Math.abs(tracking) < 0.03) {
       ctx.textAlign = align;
       ctx.fillText(text, x, y);
       return;
@@ -1112,6 +1517,20 @@
     return i;
   }
 
+  function sazumi_find_prev_non_space_slot(slots, idx) {
+    for (let i = idx - 1; i >= 0; i--) {
+      if (slots[i] && !slots[i].isSpace) return slots[i];
+    }
+    return null;
+  }
+
+  function sazumi_find_next_non_space_slot(slots, idx) {
+    for (let i = idx + 1; i < slots.length; i++) {
+      if (slots[i] && !slots[i].isSpace) return slots[i];
+    }
+    return null;
+  }
+
   function sazumi_inpaint_node(ctx, node, canvasW, canvasH) {
     if (!node.sazumi_calibrated) {
       sazumi_match_node_font(node);
@@ -1127,10 +1546,13 @@
     const text = node.sazumi_current_text ?? origText;
     const fontPx = Math.max(8, Number(node.sazumi_font_px) || 24);
     const weight = Number(node.sazumi_font_weight) || 400;
-    const italicPrefix = node.sazumi_font_italic ? "italic " : "";
+    const isItalic = Boolean(node.sazumi_font_italic);
+    const italicPrefix = isItalic ? "italic " : "";
     const fontCss = node.sazumi_font_css || sazumi_builtin_fonts[0].sazumi_css_family;
     const align = node.sazumi_align || "left";
-    const ox = (Number(node.sazumi_offset_x) || 0) + (Number(node.sazumi_sub_dx) || 0);
+    const userOx = Number(node.sazumi_offset_x) || 0;
+    const subDx = Number(node.sazumi_sub_dx) || 0;
+    const leftBearing = Number(node.sazumi_left_bearing) || 0;
     const oy = Number(node.sazumi_offset_y) || 0;
     const tracking = Number(node.sazumi_tracking) || 0;
     const scaleX = sazumi_clamp(Number(node.sazumi_scale_x) || 1.0, 0.80, 1.25);
@@ -1140,21 +1562,27 @@
     const anchorY = (node.sazumi_baseline_y || inkT + fontPx * 0.72) + oy;
     const atlas = node.sazumi_glyph_atlas;
 
+    const xOrigin = inkL + leftBearing + subDx;
+    const origAdvanceW =
+      Number(node.sazumi_orig_advance_w) ||
+      sazumi_measure_tracked(origText, fontCss, weight, isItalic, fontPx, tracking).advanceW;
+
+    const origChars = Array.from(origText);
+    const newChars = Array.from(text);
+
     const canSurgicalSlot =
       node.sazumi_diff_mode !== "full" &&
       !node.sazumi_style_dirty &&
       Math.abs(scaleX - 1.0) < 0.005 &&
-      (Number(node.sazumi_offset_x) || 0) === 0 &&
+      userOx === 0 &&
       oy === 0 &&
       atlas &&
       Array.isArray(atlas.slots) &&
-      atlas.slots.length === origText.length &&
-      text.length === origText.length &&
+      atlas.slots.length === origChars.length &&
+      newChars.length === origChars.length &&
       text !== origText;
 
     if (canSurgicalSlot) {
-      const origChars = Array.from(origText);
-      const newChars = Array.from(text);
       const useClone = node.sazumi_clone_mode !== "font";
 
       ctx.save();
@@ -1166,16 +1594,23 @@
         if (newChars[i] === origChars[i]) continue;
         const slot = atlas.slots[i];
         if (!slot) continue;
-        const sx0 = inkL + slot.x0;
-        const sx1 = inkL + Math.max(slot.x0 + 1, slot.x1);
-        const slotW = sx1 - sx0 + 1;
-        const slotCenterX = sx0 + slotW * 0.5;
+        const prevSlot = sazumi_find_prev_non_space_slot(atlas.slots, i);
+        const nextSlot = sazumi_find_next_non_space_slot(atlas.slots, i);
+
+        const rawL = inkL + slot.x0 - 1;
+        const rawR = inkL + Math.max(slot.x0 + 1, slot.x1) + 1;
+        const safeL = prevSlot ? Math.max(rawL, inkL + prevSlot.x1 + 1) : rawL;
+        const safeR = nextSlot ? Math.min(rawR, inkL + nextSlot.x0 - 1) : rawR;
+        const eraseW = Math.max(2, safeR - safeL + 1);
+
+        const cellCenterX =
+          inkL + ((slot.cellX0 !== undefined ? slot.cellX0 : slot.x0) + (slot.cellX1 !== undefined ? slot.cellX1 : slot.x1)) * 0.5;
 
         sazumi_erase_region(
           ctx,
-          sx0 - 1,
+          safeL,
           inkT - 1,
-          slotW + 2,
+          eraseW,
           inkB - inkT + 2,
           mode,
           grain,
@@ -1186,10 +1621,10 @@
         if (/\s/.test(ch)) continue;
         const sprite = useClone ? sazumi_find_screen_glyph(node, ch, atlas.tightH) : null;
         if (sprite && sprite.h === atlas.h) {
-          sazumi_stamp_pixel_glyph(ctx, sprite, slotCenterX - sprite.w * 0.5, atlas.inkT, fgHex);
+          sazumi_stamp_pixel_glyph(ctx, sprite, cellCenterX - sprite.w * 0.5, atlas.inkT, fgHex);
         } else {
           ctx.textAlign = "center";
-          ctx.fillText(ch, slotCenterX, anchorY);
+          ctx.fillText(ch, cellCenterX, anchorY);
         }
       }
       ctx.restore();
@@ -1200,43 +1635,55 @@
     let eraseR = inkR + bleed;
     let renderText = text;
     let renderAlign = align;
-    let anchorX = inkL + ox;
-    if (align === "center") anchorX = (inkL + inkR) * 0.5 + ox;
-    if (align === "right") anchorX = inkR + ox;
+    let anchorX = xOrigin + userOx;
+    if (align === "center") anchorX = xOrigin + origAdvanceW * 0.5 + userOx;
+    if (align === "right") anchorX = xOrigin + origAdvanceW + userOx;
 
     const canPixelSeamDiff =
       node.sazumi_diff_mode !== "full" &&
       !node.sazumi_style_dirty &&
       Math.abs(scaleX - 1.0) < 0.005 &&
-      (Number(node.sazumi_offset_x) || 0) === 0 &&
+      userOx === 0 &&
       oy === 0 &&
       atlas &&
       Array.isArray(atlas.slots) &&
-      atlas.slots.length === origText.length &&
+      atlas.slots.length === origChars.length &&
       origText !== text &&
       text.length > 0;
 
     if (canPixelSeamDiff) {
       if (align === "left") {
-        const preLen = sazumi_common_prefix_len(origText, text);
-        if (preLen >= 1 && preLen < origText.length && atlas.slots[preLen]) {
+        const preLen = sazumi_common_prefix_len(origChars, newChars);
+        if (preLen >= 1 && preLen < origChars.length && atlas.slots[preLen]) {
+          const prevSlot = sazumi_find_prev_non_space_slot(atlas.slots, preLen);
           const seamX = inkL + atlas.slots[preLen].x0;
-          if (seamX > inkL + 2 && seamX < inkR - 1) {
-            eraseL = seamX - 1;
-            anchorX = seamX;
-            renderText = text.slice(preLen);
+          const safeCutL = prevSlot ? Math.max(inkL + prevSlot.x1 + 1, seamX - 1) : seamX - 1;
+          if (safeCutL > inkL + 1 && safeCutL < inkR) {
+            const prefixStr = origChars.slice(0, preLen).join("");
+            const prefixAdv = sazumi_measure_tracked(prefixStr, fontCss, weight, isItalic, fontPx, tracking).advanceW;
+            const estAnchor = xOrigin + prefixAdv + (Math.abs(tracking) >= 0.03 ? tracking : 0);
+            const slotStart = inkL + (atlas.slots[preLen].cellX0 !== undefined ? atlas.slots[preLen].cellX0 : atlas.slots[preLen].x0);
+            eraseL = safeCutL;
+            anchorX = Math.abs(estAnchor - slotStart) <= 6 ? estAnchor : slotStart;
+            renderText = newChars.slice(preLen).join("");
             renderAlign = "left";
           }
         }
       } else if (align === "right") {
-        const sufLen = sazumi_common_suffix_len(origText, text);
-        const cutIdx = origText.length - sufLen - 1;
+        const sufLen = sazumi_common_suffix_len(origChars, newChars);
+        const cutIdx = origChars.length - sufLen - 1;
         if (sufLen >= 1 && cutIdx >= 0 && atlas.slots[cutIdx]) {
+          const nextSlot = sazumi_find_next_non_space_slot(atlas.slots, cutIdx);
           const seamX = inkL + atlas.slots[cutIdx].x1 + 1;
-          if (seamX > inkL + 1 && seamX < inkR - 2) {
-            eraseR = seamX + 1;
-            anchorX = seamX;
-            renderText = text.slice(0, text.length - sufLen);
+          const safeCutR = nextSlot ? Math.min(inkL + nextSlot.x0 - 1, seamX + 1) : seamX + 1;
+          if (safeCutR > inkL && safeCutR < inkR - 1) {
+            const suffixStr = origChars.slice(origChars.length - sufLen).join("");
+            const suffixAdv = sazumi_measure_tracked(suffixStr, fontCss, weight, isItalic, fontPx, tracking).advanceW;
+            const estAnchor = xOrigin + origAdvanceW - suffixAdv - (Math.abs(tracking) >= 0.03 ? tracking : 0);
+            const slotEnd = inkL + (atlas.slots[cutIdx].cellX1 !== undefined ? atlas.slots[cutIdx].cellX1 + 1 : atlas.slots[cutIdx].x1 + 1);
+            eraseR = safeCutR;
+            anchorX = Math.abs(estAnchor - slotEnd) <= 6 ? estAnchor : slotEnd;
+            renderText = newChars.slice(0, newChars.length - sufLen).join("");
             renderAlign = "right";
           }
         }
@@ -1359,10 +1806,12 @@
   }
 
   window.sazumi_inpaint_engine = {
+    sazumi_preload_bundled_fonts,
     sazumi_sync_source_bitmap,
     sazumi_index_screen_glyph_bank,
     sazumi_sample_source_hex,
     sazumi_register_extracted_fonts,
+    sazumi_register_preview_fonts,
     sazumi_get_available_fonts,
     sazumi_match_node_font,
     sazumi_apply_manual_font,

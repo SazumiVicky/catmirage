@@ -9,70 +9,54 @@ import java.util.Locale
 
 object VisualAppFingerprintEngine {
 
-    private val knownSignatures: List<Pair<List<String>, List<String>>> = listOf(
-        listOf("id.dana") to listOf("dana", "kirim", "minta", "dana kaget", "saldo dana", "dana goals"),
-        listOf("com.bca", "com.bca.mybca.omni.android") to listOf("bca mobile", "m-bca", "mybca", "flazz", "m-transfer"),
-        listOf("com.gojek.app", "com.gojek.gopay") to listOf("gopay", "gojek", "gopay tabungan", "bayar pakai gopay"),
-        listOf("ovo.id") to listOf("ovo cash", "ovo points", "ovo", "grab"),
-        listOf("id.co.bankbkemobile.digitalbank") to listOf("seabank", "transfer gratis", "bunga cair"),
-        listOf("id.bmri.livin") to listOf("livin", "mandiri", "sukha", "livin'poin"),
-        listOf("id.co.bri.brimo") to listOf("brimo", "bri", "briva", "mutasi"),
-        listOf("src.com.bni", "id.bni.wondr") to listOf("wondr", "bni mobile", "tapcash"),
-        listOf("com.shopee.id") to listOf("shopeepay", "shopee", "spaylater", "koin shopee"),
-        listOf("com.tokopedia.tkpd") to listOf("tokopedia", "gopay coins"),
-        listOf("app.phantom") to listOf("phantom", "solana", "collectibles", "swap", "manage token list"),
-        listOf("com.revolut.revolut") to listOf("revolut", "revpoints", "vaults", "pockets"),
-        listOf("com.binance.dev") to listOf("binance", "est. total value", "funding", "earn"),
-        listOf("com.bybit.app") to listOf("bybit", "unified trading", "total equity"),
-        listOf("com.okinc.okex.gp") to listOf("okx", "web3", "trading"),
-        listOf("io.metamask") to listOf("metamask", "ethereum main network", "import tokens"),
-        listOf("com.wallet.crypto.trustapp") to listOf("trust wallet", "manage crypto"),
-        listOf("com.whatsapp", "com.whatsapp.w4b") to listOf("whatsapp", "chats", "updates", "communities"),
+    private val strictBrandSignatures: List<Pair<List<String>, List<String>>> = listOf(
+        listOf("id.dana") to listOf("dana kaget", "saldo dana", "dana goals", "dana protection", "dana cicil"),
+        listOf("com.bca", "com.bca.mybca.omni.android") to listOf("bca mobile", "m-bca", "mybca", "klikbca", "flazz"),
+        listOf("com.gojek.app", "com.gojek.gopay") to listOf("gopay tabungan", "gopay coins", "gopay pinjam", "gopay later"),
+        listOf("ovo.id") to listOf("ovo cash", "ovo points", "ovo nabung"),
+        listOf("id.co.bankbkemobile.digitalbank") to listOf("seabank"),
+        listOf("id.bmri.livin") to listOf("livin' by mandiri", "livin'poin", "livin' sukha"),
+        listOf("id.co.bri.brimo") to listOf("brimo", "briva", "bripoin"),
+        listOf("src.com.bni", "id.bni.wondr") to listOf("wondr by bni", "bni mobile banking", "tapcash"),
+        listOf("com.shopee.id") to listOf("shopeepay", "spaylater", "koin shopee"),
+        listOf("com.tokopedia.tkpd") to listOf("tokopedia", "tokopedia card"),
+        listOf("app.phantom") to listOf("phantom", "manage token list"),
+        listOf("com.revolut.revolut") to listOf("revolut", "revpoints"),
+        listOf("com.binance.dev") to listOf("binance", "binance pay"),
+        listOf("com.bybit.app") to listOf("bybit", "bybit card"),
+        listOf("com.okinc.okex.gp") to listOf("okx wallet", "okx"),
+        listOf("io.metamask") to listOf("metamask"),
+        listOf("com.wallet.crypto.trustapp") to listOf("trust wallet"),
+        listOf("com.whatsapp", "com.whatsapp.w4b") to listOf("whatsapp"),
         listOf("org.telegram.messenger", "org.telegram.messenger.web") to listOf("telegram", "saved messages"),
-        listOf("com.instagram.android") to listOf("instagram", "followers", "following", "reels"),
-        listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically") to listOf("tiktok", "for you", "following")
+        listOf("com.instagram.android") to listOf("instagram"),
+        listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically") to listOf("tiktok")
     )
 
     fun identifyInstalledPackageFromOcr(context: Context, nodes: List<MirageNode>): String? {
         if (nodes.isEmpty()) return null
-        val corpus = nodes.joinToString(" ") { it.originalText.lowercase(Locale.US) }
+        val corpus = nodes.joinToString(" | ") { it.originalText.lowercase(Locale.US) }
         val installed = listInstalledLaunchablePackages(context)
         if (installed.isEmpty()) return null
-
         val installedPkgSet = installed.map { it.second }.toSet()
 
         var bestPkg: String? = null
-        var bestScore = 0
-
-        for ((pkgs, keywords) in knownSignatures) {
+        var bestHits = 0
+        for ((pkgs, brands) in strictBrandSignatures) {
             val matchedPkg = pkgs.firstOrNull { installedPkgSet.contains(it) } ?: continue
-            var score = 0
-            for (kw in keywords) {
-                if (corpus.contains(kw)) {
-                    score += if (kw.length >= 6) 4 else 2
+            var hits = 0
+            for (brand in brands) {
+                val regex = Regex("""(?<![a-z0-9])${Regex.escape(brand)}(?![a-z0-9])""")
+                if (regex.containsMatchIn(corpus)) {
+                    hits++
                 }
             }
-            if (score > bestScore) {
-                bestScore = score
+            if (hits > bestHits) {
+                bestHits = hits
                 bestPkg = matchedPkg
             }
         }
-
-        if (bestPkg != null && bestScore >= 2) {
-            return bestPkg
-        }
-
-        for ((label, pkg) in installed) {
-            val clean = label.lowercase(Locale.US).trim()
-            if (clean.length < 4) continue
-            if (clean in setOf("settings", "camera", "clock", "files", "gallery", "phone", "messages", "contacts")) continue
-            val regex = Regex("""\b${Regex.escape(clean)}\b""")
-            if (regex.containsMatchIn(corpus)) {
-                return pkg
-            }
-        }
-
-        return null
+        return if (bestHits >= 1) bestPkg else null
     }
 
     private fun listInstalledLaunchablePackages(context: Context): List<Pair<String, String>> {

@@ -38,7 +38,7 @@
           <div class="sazumi_metric_divider"></div>
           <div class="sazumi_metric_cell">
             <span class="sazumi_metric_label">TYPOGRAPHY</span>
-            <span class="sazumi_metric_value">APK FONT CLONE</span>
+            <span class="sazumi_metric_value">RGB FONT MATCH</span>
           </div>
           <div class="sazumi_metric_divider"></div>
           <div class="sazumi_metric_cell">
@@ -75,11 +75,11 @@
           <div class="sazumi_ledger_left">
             <i class="ph-thin ph-app-window sazumi_ledger_icon"></i>
             <div class="sazumi_ledger_text">
-              <span class="sazumi_ledger_title">Target App Font Profile</span>
-              <span id="sazumi_pinned_app_sub" class="sazumi_ledger_sub">Auto OCR Fingerprint · zero restricted settings</span>
+              <span class="sazumi_ledger_title">Deep APK Font Inspector</span>
+              <span id="sazumi_pinned_app_sub" class="sazumi_ledger_sub">Auto OCR · inspect any APK font live</span>
             </div>
           </div>
-          <button id="sazumi_perm_target_btn" class="sazumi_hairline_action sazumi_action_active" type="button">Auto</button>
+          <button id="sazumi_perm_target_btn" class="sazumi_hairline_action sazumi_action_active" type="button">Inspect</button>
         </div>
 
         <div class="sazumi_ledger_row" data-sazumi-perm="a11y">
@@ -197,18 +197,55 @@
         <div class="sazumi_sheet_handle"></div>
         <div class="sazumi_sheet_topbar">
           <div class="sazumi_node_meta_group">
-            <span class="sazumi_meta_tag">TARGET APP PROFILE</span>
+            <button id="sazumi_hub_apk_back" class="sazumi_icon_close sazumi_hidden" type="button" aria-label="Back to Apps">
+              <i class="ph-thin ph-arrow-left"></i>
+            </button>
+            <span id="sazumi_hub_apk_eyebrow" class="sazumi_meta_tag">DEEP APK INSPECTOR</span>
             <span class="sazumi_meta_dot"></span>
-            <span class="sazumi_meta_tag">ZERO RESTRICTIONS</span>
+            <span class="sazumi_meta_tag">SFNT LIVE SCAN</span>
           </div>
           <button id="sazumi_hub_app_picker_close" class="sazumi_icon_close" type="button" aria-label="Close">
             <i class="ph-thin ph-x"></i>
           </button>
         </div>
-        <div class="sazumi_input_zone sazumi_search_zone">
-          <input id="sazumi_hub_app_search" class="sazumi_search_input" type="text" placeholder="Search app to load its APK fonts..." autocomplete="off" />
+        <div id="sazumi_hub_app_browse">
+          <div class="sazumi_input_zone sazumi_search_zone">
+            <input id="sazumi_hub_app_search" class="sazumi_search_input" type="text" placeholder="Search app to deep-inspect its APK fonts..." autocomplete="off" />
+          </div>
+          <div id="sazumi_hub_app_list" class="sazumi_app_list_scroll"></div>
         </div>
-        <div id="sazumi_hub_app_list" class="sazumi_app_list_scroll"></div>
+        <div id="sazumi_hub_apk_detail" class="sazumi_apk_detail sazumi_hidden">
+          <div class="sazumi_apk_head">
+            <div class="sazumi_apk_title_row">
+              <span id="sazumi_hub_apk_name" class="sazumi_apk_name">App</span>
+              <span id="sazumi_hub_apk_ver" class="sazumi_meta_tag sazumi_tabular"></span>
+            </div>
+            <span id="sazumi_hub_apk_pkg" class="sazumi_export_sub"></span>
+          </div>
+          <div class="sazumi_apk_metrics">
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">ENGINE</span>
+              <span id="sazumi_hub_apk_fw" class="sazumi_metric_value">SCANNING</span>
+            </div>
+            <div class="sazumi_metric_divider"></div>
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">APK FONTS</span>
+              <span id="sazumi_hub_apk_cnt" class="sazumi_metric_value sazumi_tabular">--</span>
+            </div>
+            <div class="sazumi_metric_divider"></div>
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">SYSTEM</span>
+              <span id="sazumi_hub_sys_cnt" class="sazumi_metric_value sazumi_tabular">--</span>
+            </div>
+          </div>
+          <div id="sazumi_hub_apk_fonts" class="sazumi_apk_font_scroll"></div>
+          <div class="sazumi_dock_divider"></div>
+          <button id="sazumi_hub_apk_pin_btn" class="sazumi_primary_trigger sazumi_apk_apply_btn" type="button">
+            <span class="sazumi_trigger_dot sazumi_dot_ready"></span>
+            <span>Pin This App Profile</span>
+            <i class="ph ph-arrow-right"></i>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -481,7 +518,10 @@
         <div class="sazumi_sheet_handle"></div>
         <div class="sazumi_sheet_topbar">
           <div class="sazumi_node_meta_group">
-            <span class="sazumi_meta_tag">EXTRACT APK FONTS</span>
+            <button id="sazumi_canvas_apk_back" class="sazumi_icon_close sazumi_hidden" type="button" aria-label="Back to Apps">
+              <i class="ph-thin ph-arrow-left"></i>
+            </button>
+            <span id="sazumi_canvas_apk_eyebrow" class="sazumi_meta_tag">DEEP APK INSPECTOR</span>
             <span class="sazumi_meta_dot"></span>
             <span class="sazumi_meta_tag">LIVE TTF / OTF</span>
           </div>
@@ -489,10 +529,44 @@
             <i class="ph-thin ph-x"></i>
           </button>
         </div>
-        <div class="sazumi_input_zone sazumi_search_zone">
-          <input id="sazumi_app_search_input" class="sazumi_search_input" type="text" placeholder="Search installed app..." autocomplete="off" />
+        <div id="sazumi_canvas_app_browse">
+          <div class="sazumi_input_zone sazumi_search_zone">
+            <input id="sazumi_app_search_input" class="sazumi_search_input" type="text" placeholder="Search installed app to deep-inspect..." autocomplete="off" />
+          </div>
+          <div id="sazumi_app_list_scroll" class="sazumi_app_list_scroll"></div>
         </div>
-        <div id="sazumi_app_list_scroll" class="sazumi_app_list_scroll"></div>
+        <div id="sazumi_canvas_apk_detail" class="sazumi_apk_detail sazumi_hidden">
+          <div class="sazumi_apk_head">
+            <div class="sazumi_apk_title_row">
+              <span id="sazumi_canvas_apk_name" class="sazumi_apk_name">App</span>
+              <span id="sazumi_canvas_apk_ver" class="sazumi_meta_tag sazumi_tabular"></span>
+            </div>
+            <span id="sazumi_canvas_apk_pkg" class="sazumi_export_sub"></span>
+          </div>
+          <div class="sazumi_apk_metrics">
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">ENGINE</span>
+              <span id="sazumi_canvas_apk_fw" class="sazumi_metric_value">SCANNING</span>
+            </div>
+            <div class="sazumi_metric_divider"></div>
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">APK FONTS</span>
+              <span id="sazumi_canvas_apk_cnt" class="sazumi_metric_value sazumi_tabular">--</span>
+            </div>
+            <div class="sazumi_metric_divider"></div>
+            <div class="sazumi_metric_cell">
+              <span class="sazumi_metric_label">SYSTEM</span>
+              <span id="sazumi_canvas_sys_cnt" class="sazumi_metric_value sazumi_tabular">--</span>
+            </div>
+          </div>
+          <div id="sazumi_canvas_apk_fonts" class="sazumi_apk_font_scroll"></div>
+          <div class="sazumi_dock_divider"></div>
+          <button id="sazumi_canvas_apk_apply_btn" class="sazumi_primary_trigger sazumi_apk_apply_btn" type="button">
+            <span class="sazumi_trigger_dot sazumi_dot_ready"></span>
+            <span>Apply APK Fonts &amp; Re-Match</span>
+            <i class="ph ph-arrow-right"></i>
+          </button>
+        </div>
       </div>
     </div>
 

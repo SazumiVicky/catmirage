@@ -14,11 +14,13 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.5.0"
+      sazumi_version: "1.6.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
     sazumi_installed_apps: [],
+    sazumi_apk_inspect_context: null,
+    sazumi_apk_inspect_data: null,
     sazumi_selected_id: null,
     sazumi_filter_mode: "all",
     sazumi_tool_mode: "select",
@@ -79,8 +81,19 @@
       "sazumi_pinned_app_sub",
       "sazumi_hub_app_picker_anchor",
       "sazumi_hub_app_picker_close",
+      "sazumi_hub_apk_back",
+      "sazumi_hub_app_browse",
       "sazumi_hub_app_search",
       "sazumi_hub_app_list",
+      "sazumi_hub_apk_detail",
+      "sazumi_hub_apk_name",
+      "sazumi_hub_apk_ver",
+      "sazumi_hub_apk_pkg",
+      "sazumi_hub_apk_fw",
+      "sazumi_hub_apk_cnt",
+      "sazumi_hub_sys_cnt",
+      "sazumi_hub_apk_fonts",
+      "sazumi_hub_apk_pin_btn",
       "sazumi_perm_a11y_btn",
       "sazumi_perm_projection_btn",
       "sazumi_perm_notif_btn",
@@ -117,8 +130,19 @@
       "sazumi_editor_anchor",
       "sazumi_app_picker_anchor",
       "sazumi_app_picker_close",
+      "sazumi_canvas_apk_back",
+      "sazumi_canvas_app_browse",
       "sazumi_app_search_input",
       "sazumi_app_list_scroll",
+      "sazumi_canvas_apk_detail",
+      "sazumi_canvas_apk_name",
+      "sazumi_canvas_apk_ver",
+      "sazumi_canvas_apk_pkg",
+      "sazumi_canvas_apk_fw",
+      "sazumi_canvas_apk_cnt",
+      "sazumi_canvas_sys_cnt",
+      "sazumi_canvas_apk_fonts",
+      "sazumi_canvas_apk_apply_btn",
       "sazumi_export_anchor",
       "sazumi_node_source_tag",
       "sazumi_node_kind_tag",
@@ -220,10 +244,10 @@
 
     sazumi_update_perm_row("overlay", st.sazumi_overlay_granted, sazumi_el.perm_overlay_btn, "Active", "Grant");
     const pinnedName = st.sazumi_pinned_app_name || "Auto Detect";
-    sazumi_el.perm_target_btn.textContent = st.sazumi_pinned_pkg ? pinnedName.slice(0, 10) : "Auto";
+    sazumi_el.perm_target_btn.textContent = st.sazumi_pinned_pkg ? pinnedName.slice(0, 10) : "Inspect";
     sazumi_el.pinned_app_sub.textContent = st.sazumi_pinned_pkg
-      ? `Pinned: ${pinnedName} · zero restricted settings`
-      : "Auto OCR Fingerprint · zero restricted settings";
+      ? `Pinned: ${pinnedName} · APK fonts locked`
+      : "Auto OCR · inspect any APK font live";
     sazumi_update_perm_row("a11y", st.sazumi_a11y_granted, sazumi_el.perm_a11y_btn, "Connected", "Guide");
     sazumi_update_perm_row("projection", st.sazumi_projection_active, sazumi_el.perm_projection_btn, "Streaming", "Arm");
     sazumi_update_perm_row("notif", st.sazumi_notif_granted, sazumi_el.perm_notif_btn, "Allowed", "Allow");
@@ -259,17 +283,20 @@
       sazumi_ink_bottom: inkB,
       sazumi_baseline_y: style.sazumi_baseline_y || inkT + basePx * 0.72,
       sazumi_orig_baseline_y: style.sazumi_baseline_y || inkT + basePx * 0.72,
+      sazumi_left_bearing: 0,
+      sazumi_orig_left_bearing: 0,
+      sazumi_orig_advance_w: 0,
       sazumi_sub_dx: 0,
       sazumi_orig_sub_dx: 0,
       sazumi_stroke_px: style.sazumi_stroke_px || 0,
       sazumi_scale_x: 1.0,
       sazumi_orig_scale_x: 1.0,
-      sazumi_font_id: "builtin_system",
-      sazumi_orig_font_id: "builtin_system",
-      sazumi_font_label: "System UI",
-      sazumi_orig_font_label: "System UI",
-      sazumi_font_css: 'system-ui, -apple-system, "Roboto", sans-serif',
-      sazumi_orig_font_css: 'system-ui, -apple-system, "Roboto", sans-serif',
+      sazumi_font_id: "builtin_sans",
+      sazumi_orig_font_id: "builtin_sans",
+      sazumi_font_label: "Native Sans",
+      sazumi_orig_font_label: "Native Sans",
+      sazumi_font_css: "sans-serif",
+      sazumi_orig_font_css: "sans-serif",
       sazumi_font_source: "system",
       sazumi_font_italic: false,
       sazumi_font_match_pct: 90,
@@ -320,7 +347,9 @@
       sazumi_close_sheets();
     }
 
+    const prevPkg = sazumi_freeze_state.sazumi_session ? sazumi_freeze_state.sazumi_session.sazumi_package : "";
     sazumi_freeze_state.sazumi_session = sessionObj;
+    const pkgChanged = isSameSession && prevPkg !== sessionObj.sazumi_package;
     const hydrated = (sessionObj.sazumi_nodes || []).map((raw) => {
       const node = sazumi_hydrate_node(raw);
       const prev = existingEdits.get(node.sazumi_text + "@" + node.sazumi_top);
@@ -331,6 +360,12 @@
       sazumi_freeze_state.sazumi_nodes
         .filter((n) => n.sazumi_source === "manual")
         .forEach((manualNode) => hydrated.push(manualNode));
+    }
+
+    if (pkgChanged) {
+      hydrated.forEach((n) => {
+        if (!n.sazumi_edited) n.sazumi_calibrated = false;
+      });
     }
 
     sazumi_freeze_state.sazumi_nodes = hydrated;
@@ -592,9 +627,14 @@
   function sazumi_sync_editor_controls(node) {
     const srcLabel = String(node.sazumi_font_source || "system").toUpperCase();
     const appTitle = (sazumi_freeze_state.sazumi_session && sazumi_freeze_state.sazumi_session.sazumi_app_name) || "System";
-    const cloneTag = node.sazumi_glyph_atlas && node.sazumi_clone_mode !== "font" && !node.sazumi_style_dirty ? " · PIXEL CLONE" : "";
-    sazumi_el.detected_font_name.textContent = `${appTitle} · ${node.sazumi_font_label || "System UI"}`;
-    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% MATCH · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX · ${sazumi_normalize_hex(node.sazumi_fg_hex)}${cloneTag}`;
+    const slotTag =
+      node.sazumi_glyph_atlas && !node.sazumi_style_dirty
+        ? node.sazumi_clone_mode !== "font" && node.sazumi_glyph_atlas.mode === "pixel"
+          ? " · PIXEL CLONE"
+          : " · SURGICAL"
+        : "";
+    sazumi_el.detected_font_name.textContent = `${appTitle} · ${node.sazumi_font_label || "Native Sans"}`;
+    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% RGB · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX · ${sazumi_normalize_hex(node.sazumi_fg_hex)}${slotTag}`;
     sazumi_render_font_chips(node);
 
     sazumi_el.slider_size.value = String(node.sazumi_font_px);
@@ -673,6 +713,138 @@
     sazumi_render_reticles();
   }
 
+  function sazumi_apk_refs(ctx) {
+    if (ctx === "hub") {
+      return {
+        backBtn: sazumi_el.hub_apk_back,
+        browseWrap: sazumi_el.hub_app_browse,
+        detailWrap: sazumi_el.hub_apk_detail,
+        nameEl: sazumi_el.hub_apk_name,
+        verEl: sazumi_el.hub_apk_ver,
+        pkgEl: sazumi_el.hub_apk_pkg,
+        fwEl: sazumi_el.hub_apk_fw,
+        apkCntEl: sazumi_el.hub_apk_cnt,
+        sysCntEl: sazumi_el.hub_sys_cnt,
+        fontsHost: sazumi_el.hub_apk_fonts
+      };
+    }
+    return {
+      backBtn: sazumi_el.canvas_apk_back,
+      browseWrap: sazumi_el.canvas_app_browse,
+      detailWrap: sazumi_el.canvas_apk_detail,
+      nameEl: sazumi_el.canvas_apk_name,
+      verEl: sazumi_el.canvas_apk_ver,
+      pkgEl: sazumi_el.canvas_apk_pkg,
+      fwEl: sazumi_el.canvas_apk_fw,
+      apkCntEl: sazumi_el.canvas_apk_cnt,
+      sysCntEl: sazumi_el.canvas_sys_cnt,
+      fontsHost: sazumi_el.canvas_apk_fonts
+    };
+  }
+
+  function sazumi_show_apk_browse(ctx) {
+    const r = sazumi_apk_refs(ctx);
+    r.backBtn.classList.add("sazumi_hidden");
+    r.detailWrap.classList.add("sazumi_hidden");
+    r.browseWrap.classList.remove("sazumi_hidden");
+    sazumi_freeze_state.sazumi_apk_inspect_data = null;
+  }
+
+  function sazumi_begin_deep_apk_inspect(ctx, app) {
+    sazumi_haptic("light");
+    sazumi_freeze_state.sazumi_apk_inspect_context = ctx;
+    sazumi_freeze_state.sazumi_apk_inspect_data = {
+      sazumi_app_name: app.sazumi_app_name,
+      sazumi_package: app.sazumi_package
+    };
+    const r = sazumi_apk_refs(ctx);
+    r.backBtn.classList.remove("sazumi_hidden");
+    r.browseWrap.classList.add("sazumi_hidden");
+    r.detailWrap.classList.remove("sazumi_hidden");
+    r.nameEl.textContent = app.sazumi_app_name;
+    r.verEl.textContent = "";
+    r.pkgEl.textContent = app.sazumi_package;
+    r.fwEl.textContent = "SCANNING";
+    r.apkCntEl.textContent = "--";
+    r.sysCntEl.textContent = "--";
+    r.fontsHost.innerHTML = `<div class="sazumi_apk_empty">Scanning base &amp; split APKs for SFNT tables...</div>`;
+
+    if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_inspect_apk_deep) {
+      window.sazumi_bridge.sazumi_inspect_apk_deep(app.sazumi_package);
+    } else {
+      window.sazumi_on_apk_deep_inspect({
+        sazumi_app_name: app.sazumi_app_name,
+        sazumi_package: app.sazumi_package,
+        sazumi_version: "Preview",
+        sazumi_framework: "Native Android",
+        sazumi_apk_font_count: 0,
+        sazumi_sys_font_count: 0,
+        sazumi_fonts: []
+      });
+    }
+  }
+
+  async function sazumi_render_deep_apk_result(data) {
+    const ctx = sazumi_freeze_state.sazumi_apk_inspect_context || "hub";
+    const r = sazumi_apk_refs(ctx);
+    sazumi_freeze_state.sazumi_apk_inspect_data = data;
+
+    r.nameEl.textContent = data.sazumi_app_name || "App";
+    r.verEl.textContent = data.sazumi_version ? `V${data.sazumi_version}` : "";
+    r.pkgEl.textContent = data.sazumi_package || "";
+    r.fwEl.textContent = String(data.sazumi_framework || "NATIVE").toUpperCase();
+    r.apkCntEl.textContent = String(data.sazumi_apk_font_count || 0).padStart(2, "0");
+    r.sysCntEl.textContent = String(data.sazumi_sys_font_count || 0).padStart(2, "0");
+
+    const rawFonts = Array.isArray(data.sazumi_fonts) ? data.sazumi_fonts : [];
+    const loaded = await window.sazumi_inpaint_engine.sazumi_register_preview_fonts(rawFonts);
+    const cssById = new Map();
+    loaded.forEach((lf) => cssById.set(lf.sazumi_font_id, lf));
+
+    r.fontsHost.innerHTML = "";
+    if (rawFonts.length === 0) {
+      r.fontsHost.innerHTML = `<div class="sazumi_apk_empty">No embedded APK fonts found. Uses system &amp; matched font bank.</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    rawFonts.forEach((f) => {
+      const row = document.createElement("div");
+      row.className = "sazumi_apk_font_row";
+
+      const meta = document.createElement("div");
+      meta.className = "sazumi_apk_font_meta";
+
+      const title = document.createElement("span");
+      title.className = "sazumi_apk_font_title";
+      title.textContent = f.sazumi_display_name || f.sazumi_family_name || "Font";
+
+      const tag = document.createElement("span");
+      tag.className = "sazumi_apk_font_tag sazumi_tabular";
+      if (f.sazumi_source === "apk") tag.classList.add("sazumi_tag_apk");
+      const wLabel = f.sazumi_is_variable ? "VAR" : `W${f.sazumi_weight || 400}`;
+      tag.textContent = `${String(f.sazumi_source || "apk").toUpperCase()} · ${wLabel}`;
+
+      meta.appendChild(title);
+      meta.appendChild(tag);
+
+      const specimen = document.createElement("div");
+      specimen.className = "sazumi_apk_specimen sazumi_tabular";
+      const loadedInfo = cssById.get(f.sazumi_font_id);
+      if (loadedInfo) {
+        specimen.style.fontFamily = loadedInfo.sazumi_exact_css || loadedInfo.sazumi_css_family;
+        specimen.style.fontWeight = String(loadedInfo.sazumi_is_variable ? 500 : loadedInfo.sazumi_weight || 400);
+        specimen.style.fontStyle = loadedInfo.sazumi_italic ? "italic" : "normal";
+      }
+      specimen.textContent = "Aa Bb 0123456789 · $48,920.45";
+
+      row.appendChild(meta);
+      row.appendChild(specimen);
+      frag.appendChild(row);
+    });
+    r.fontsHost.appendChild(frag);
+  }
+
   function sazumi_open_hub_target_picker() {
     if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_list_apps) {
       try {
@@ -688,6 +860,7 @@
         { sazumi_app_name: "WhatsApp", sazumi_package: "com.whatsapp" }
       ];
     }
+    sazumi_show_apk_browse("hub");
     sazumi_el.hub_app_search.value = "";
     sazumi_render_hub_target_list("");
     sazumi_el.hub_app_picker_anchor.classList.remove("sazumi_sheet_dismissed");
@@ -703,7 +876,7 @@
       const autoBtn = document.createElement("button");
       autoBtn.type = "button";
       autoBtn.className = "sazumi_export_row";
-      autoBtn.innerHTML = `<i class="ph-thin ph-sparkle"></i><div class="sazumi_export_copy"><span class="sazumi_export_title">Auto Detect via OCR</span><span class="sazumi_export_sub">Identify open app automatically from screen text</span></div><i class="ph-thin ph-caret-right sazumi_row_arrow"></i>`;
+      autoBtn.innerHTML = `<i class="ph-thin ph-sparkle"></i><div class="sazumi_export_copy"><span class="sazumi_export_title">Auto Detect via OCR</span><span class="sazumi_export_sub">Strict brand match · zero wrong-app bleed</span></div><i class="ph-thin ph-caret-right sazumi_row_arrow"></i>`;
       autoBtn.addEventListener("click", () => {
         sazumi_haptic("confirm");
         if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_set_pinned_app) {
@@ -732,15 +905,7 @@
       btn.querySelector(".sazumi_export_title").textContent = app.sazumi_app_name;
       btn.querySelector(".sazumi_export_sub").textContent = app.sazumi_package;
       btn.addEventListener("click", () => {
-        sazumi_haptic("confirm");
-        if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_set_pinned_app) {
-          window.sazumi_bridge.sazumi_set_pinned_app(app.sazumi_package, app.sazumi_app_name);
-        }
-        sazumi_freeze_state.sazumi_status.sazumi_pinned_pkg = app.sazumi_package;
-        sazumi_freeze_state.sazumi_status.sazumi_pinned_app_name = app.sazumi_app_name;
-        sazumi_render_hub();
-        sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
-        sazumi_show_toast(`Pinned ${app.sazumi_app_name} APK fonts`);
+        sazumi_begin_deep_apk_inspect("hub", app);
       });
       frag.appendChild(btn);
     });
@@ -762,6 +927,7 @@
         { sazumi_app_name: "WhatsApp", sazumi_package: "com.whatsapp" }
       ];
     }
+    sazumi_show_apk_browse("canvas");
     sazumi_el.app_search_input.value = "";
     sazumi_render_app_picker_list("");
     sazumi_el.editor_anchor.classList.add("sazumi_sheet_dismissed");
@@ -772,13 +938,37 @@
     const host = sazumi_el.app_list_scroll;
     host.innerHTML = "";
     const q = (query || "").trim().toLowerCase();
+    const frag = document.createDocumentFragment();
+
+    const sess = sazumi_freeze_state.sazumi_session;
+    if (
+      !q &&
+      sess &&
+      sess.sazumi_package &&
+      sess.sazumi_package !== "android.system" &&
+      sess.sazumi_package !== "com.sazumi.sandbox" &&
+      sess.sazumi_package !== "com.sazumi.preview"
+    ) {
+      const curBtn = document.createElement("button");
+      curBtn.type = "button";
+      curBtn.className = "sazumi_export_row";
+      curBtn.innerHTML = `<i class="ph-thin ph-sparkle"></i><div class="sazumi_export_copy"><span class="sazumi_export_title"></span><span class="sazumi_export_sub">Inspect current session APK fonts</span></div><i class="ph-thin ph-caret-right sazumi_row_arrow"></i>`;
+      curBtn.querySelector(".sazumi_export_title").textContent = `Inspect Active · ${sess.sazumi_app_name || sess.sazumi_package}`;
+      curBtn.addEventListener("click", () => {
+        sazumi_begin_deep_apk_inspect("canvas", {
+          sazumi_app_name: sess.sazumi_app_name || sess.sazumi_package,
+          sazumi_package: sess.sazumi_package
+        });
+      });
+      frag.appendChild(curBtn);
+    }
+
     const list = sazumi_freeze_state.sazumi_installed_apps.filter(
       (a) =>
         !q ||
         a.sazumi_app_name.toLowerCase().includes(q) ||
         a.sazumi_package.toLowerCase().includes(q)
     );
-    const frag = document.createDocumentFragment();
     list.slice(0, 80).forEach((app) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -787,15 +977,7 @@
       btn.querySelector(".sazumi_export_title").textContent = app.sazumi_app_name;
       btn.querySelector(".sazumi_export_sub").textContent = app.sazumi_package;
       btn.addEventListener("click", () => {
-        sazumi_haptic("confirm");
-        sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
-        if (sazumi_freeze_state.sazumi_selected_id) {
-          sazumi_el.editor_anchor.classList.remove("sazumi_sheet_dismissed");
-        }
-        sazumi_show_toast(`Extracting fonts from ${app.sazumi_app_name}...`);
-        if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_load_app_fonts) {
-          window.sazumi_bridge.sazumi_load_app_fonts(app.sazumi_package);
-        }
+        sazumi_begin_deep_apk_inspect("canvas", app);
       });
       frag.appendChild(btn);
     });
@@ -975,7 +1157,28 @@
     });
 
     sazumi_el.hub_app_picker_close.addEventListener("click", () => {
+      sazumi_show_apk_browse("hub");
       sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+    });
+
+    sazumi_el.hub_apk_back.addEventListener("click", () => {
+      sazumi_haptic("light");
+      sazumi_show_apk_browse("hub");
+    });
+
+    sazumi_el.hub_apk_pin_btn.addEventListener("click", () => {
+      const data = sazumi_freeze_state.sazumi_apk_inspect_data;
+      if (!data || !data.sazumi_package) return;
+      sazumi_haptic("confirm");
+      if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_set_pinned_app) {
+        window.sazumi_bridge.sazumi_set_pinned_app(data.sazumi_package, data.sazumi_app_name);
+      }
+      sazumi_freeze_state.sazumi_status.sazumi_pinned_pkg = data.sazumi_package;
+      sazumi_freeze_state.sazumi_status.sazumi_pinned_app_name = data.sazumi_app_name;
+      sazumi_render_hub();
+      sazumi_show_apk_browse("hub");
+      sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+      sazumi_show_toast(`Pinned ${data.sazumi_app_name} APK profile`);
     });
 
     sazumi_el.hub_app_search.addEventListener("input", (ev) => {
@@ -1195,9 +1398,28 @@
 
     sazumi_el.btn_pick_app_fonts.addEventListener("click", sazumi_open_app_font_picker);
     sazumi_el.app_picker_close.addEventListener("click", () => {
+      sazumi_show_apk_browse("canvas");
       sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
       if (sazumi_freeze_state.sazumi_selected_id) {
         sazumi_el.editor_anchor.classList.remove("sazumi_sheet_dismissed");
+      }
+    });
+    sazumi_el.canvas_apk_back.addEventListener("click", () => {
+      sazumi_haptic("light");
+      sazumi_show_apk_browse("canvas");
+    });
+    sazumi_el.canvas_apk_apply_btn.addEventListener("click", () => {
+      const data = sazumi_freeze_state.sazumi_apk_inspect_data;
+      if (!data || !data.sazumi_package) return;
+      sazumi_haptic("confirm");
+      sazumi_show_apk_browse("canvas");
+      sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+      if (sazumi_freeze_state.sazumi_selected_id) {
+        sazumi_el.editor_anchor.classList.remove("sazumi_sheet_dismissed");
+      }
+      sazumi_show_toast(`Applying ${data.sazumi_app_name} APK fonts...`);
+      if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_load_app_fonts) {
+        window.sazumi_bridge.sazumi_load_app_fonts(data.sazumi_package);
       }
     });
     sazumi_el.app_search_input.addEventListener("input", (ev) => {
@@ -1499,6 +1721,7 @@
     node.sazumi_font_css = node.sazumi_orig_font_css;
     node.sazumi_font_px = node.sazumi_orig_font_px;
     node.sazumi_font_weight = node.sazumi_orig_font_weight;
+    node.sazumi_left_bearing = node.sazumi_orig_left_bearing || 0;
     node.sazumi_baseline_y = node.sazumi_orig_baseline_y;
     node.sazumi_sub_dx = node.sazumi_orig_sub_dx || 0;
     node.sazumi_scale_x = node.sazumi_orig_scale_x || 1.0;
@@ -1730,15 +1953,35 @@
     }
   };
 
+  window.sazumi_on_apk_deep_inspect = (jsonStr) => {
+    try {
+      const data = typeof jsonStr === "string" ? JSON.parse(jsonStr) : jsonStr;
+      sazumi_render_deep_apk_result(data);
+    } catch (_e) {
+    }
+  };
+
   window.sazumi_handle_back = () => {
     if (sazumi_freeze_state.sazumi_present_mode) {
       sazumi_set_present_mode(false);
       return true;
     }
+    if (!sazumi_el.hub_app_picker_anchor.classList.contains("sazumi_sheet_dismissed")) {
+      if (!sazumi_el.hub_apk_detail.classList.contains("sazumi_hidden")) {
+        sazumi_show_apk_browse("hub");
+      } else {
+        sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+      }
+      return true;
+    }
     if (!sazumi_el.app_picker_anchor.classList.contains("sazumi_sheet_dismissed")) {
-      sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
-      if (sazumi_freeze_state.sazumi_selected_id) {
-        sazumi_el.editor_anchor.classList.remove("sazumi_sheet_dismissed");
+      if (!sazumi_el.canvas_apk_detail.classList.contains("sazumi_hidden")) {
+        sazumi_show_apk_browse("canvas");
+      } else {
+        sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+        if (sazumi_freeze_state.sazumi_selected_id) {
+          sazumi_el.editor_anchor.classList.remove("sazumi_sheet_dismissed");
+        }
       }
       return true;
     }
@@ -1754,6 +1997,9 @@
 
   function sazumi_boot() {
     sazumi_cache_elements();
+    if (window.sazumi_inpaint_engine && window.sazumi_inpaint_engine.sazumi_preload_bundled_fonts) {
+      window.sazumi_inpaint_engine.sazumi_preload_bundled_fonts();
+    }
     sazumi_apply_mode(sazumi_freeze_state.sazumi_mode);
     sazumi_bind_hub_events();
     sazumi_bind_canvas_events();

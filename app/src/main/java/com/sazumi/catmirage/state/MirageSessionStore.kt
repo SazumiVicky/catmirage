@@ -46,6 +46,12 @@ object MirageSessionStore {
 
     fun getExtractedFont(id: String): ExtractedFontAsset? = fontBytesMap[id]
 
+    fun cachePreviewFonts(fonts: List<ExtractedFontAsset>) {
+        for (font in fonts) {
+            fontBytesMap[font.id] = font
+        }
+    }
+
     fun isServiceArmed(): Boolean = serviceArmedRef.get()
 
     fun isProjectionActive(): Boolean = projectionActiveRef.get()
@@ -78,7 +84,9 @@ object MirageSessionStore {
     fun updateSessionInspection(
         sessionId: String,
         nodes: List<MirageNode>,
+        targetPackage: String,
         targetAppName: String,
+        targetFramework: String,
         extractedFonts: List<ExtractedFontAsset>,
         ready: Boolean
     ) {
@@ -87,7 +95,9 @@ object MirageSessionStore {
         storeFontAssets(extractedFonts)
         val updated = current.copy(
             nodes = nodes,
+            targetPackage = targetPackage,
             targetAppName = targetAppName,
+            targetFramework = targetFramework,
             extractedFonts = extractedFonts,
             inspectionReady = ready
         )
@@ -98,6 +108,7 @@ object MirageSessionStore {
     fun updateSessionFonts(
         targetPackage: String,
         targetAppName: String,
+        targetFramework: String,
         extractedFonts: List<ExtractedFontAsset>
     ): MirageFrameSession? {
         val current = sessionRef.get() ?: return null
@@ -105,6 +116,7 @@ object MirageSessionStore {
         val updated = current.copy(
             targetPackage = targetPackage,
             targetAppName = targetAppName,
+            targetFramework = targetFramework,
             extractedFonts = extractedFonts,
             timestampMs = System.currentTimeMillis()
         )

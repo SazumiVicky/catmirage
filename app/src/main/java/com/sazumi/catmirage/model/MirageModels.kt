@@ -129,6 +129,7 @@ data class MirageFrameSession(
     val density: Float,
     val targetPackage: String,
     val targetAppName: String,
+    val targetFramework: String = "",
     val captureMethod: String,
     val pngBytes: ByteArray,
     val nodes: List<MirageNode>,
@@ -143,6 +144,7 @@ data class MirageFrameSession(
         put("sazumi_density", density.toDouble())
         put("sazumi_package", targetPackage)
         put("sazumi_app_name", targetAppName)
+        put("sazumi_framework", targetFramework)
         put("sazumi_capture_method", captureMethod)
         put("sazumi_inspection_ready", inspectionReady)
         put("sazumi_image_url", "https://appassets.androidplatform.net/sazumi_capture/frozen.png?ts=$timestampMs")

@@ -110,3 +110,59 @@
   font-display: swap;
   src: url("./sazumi_dmsans_700.woff2") format("woff2");
 }
+@font-face {
+  font-family: "SazumiMatchPoppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_poppins_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPoppins";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_poppins_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPoppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_poppins_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPoppins";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_poppins_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOpenSans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_opensans_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOpenSans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_opensans_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOpenSans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_opensans_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOpenSans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_opensans_700.woff2") format("woff2");
+}

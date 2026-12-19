@@ -17,20 +17,24 @@ import java.util.zip.ZipFile
 object TargetAppFontInspector {
 
     private const val MAX_FONT_BYTES = 5 * 1024 * 1024
-    private const val MAX_APK_FONTS = 28
-    private const val MAX_SYSTEM_FONTS = 10
+    private const val MAX_APK_FONTS = 32
+    private const val MAX_SYSTEM_FONTS = 12
 
     data class FontInspectionResult(
         val appName: String,
         val packageName: String,
+        val versionName: String,
+        val framework: String,
         val fonts: List<ExtractedFontAsset>
     )
 
     fun inspectAppAndSystemFonts(context: Context, targetPackage: String): FontInspectionResult {
         val pm = context.packageManager
-        val collected = ArrayList<ExtractedFontAsset>(32)
+        val collected = ArrayList<ExtractedFontAsset>(40)
         val seenKeys = HashSet<String>()
         var resolvedAppName = fallbackAppName(targetPackage)
+        var resolvedVersion = ""
+        var framework = "Android System"
 
         if (targetPackage.isNotBlank() &&
             targetPackage != "android.system" &&
@@ -43,6 +47,18 @@ object TargetAppFontInspector {
                     @Suppress("DEPRECATION")
                     pm.getApplicationInfo(targetPackage, 0)
                 }
+                val pkgInfo = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageInfo(targetPackage, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(targetPackage, 0)
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                resolvedVersion = pkgInfo?.versionName ?: ""
+
                 val label = pm.getApplicationLabel(appInfo)?.toString()?.trim()
                 if (!label.isNullOrBlank()) {
                     resolvedAppName = label
@@ -54,16 +70,18 @@ object TargetAppFontInspector {
                 appInfo.splitSourceDirs?.forEach { if (!it.isNullOrBlank()) apkPaths.add(it) }
                 appInfo.splitPublicSourceDirs?.forEach { if (!it.isNullOrBlank()) apkPaths.add(it) }
 
+                val fwFlags = FrameworkFlags()
+                val pkgTag = (targetPackage.hashCode().toLong() and 0xFFFFFFFFL).toString(16)
                 for (apkPath in apkPaths) {
-                    if (collected.size >= MAX_APK_FONTS) break
-                    extractFontsFromApk(apkPath, collected, seenKeys)
+                    extractFontsAndInspectApk(apkPath, pkgTag, collected, seenKeys, fwFlags)
                 }
+                framework = fwFlags.resolveLabel()
             } catch (_: Exception) {
             }
         }
 
         extractSystemFontsFromXmlAndDirs(collected, seenKeys)
-        return FontInspectionResult(resolvedAppName, targetPackage, collected)
+        return FontInspectionResult(resolvedAppName, targetPackage, resolvedVersion, framework, collected)
     }
 
     fun listLaunchableAppsJson(context: Context): String {
@@ -104,10 +122,27 @@ object TargetAppFontInspector {
         return arr.toString()
     }
 
-    private fun extractFontsFromApk(
+    private class FrameworkFlags {
+        var hasFlutter = false
+        var hasReactNative = false
+        var hasCompose = false
+        var hasWebHybrid = false
+
+        fun resolveLabel(): String = when {
+            hasFlutter -> "Flutter"
+            hasReactNative -> "React Native"
+            hasCompose -> "Jetpack Compose"
+            hasWebHybrid -> "Hybrid WebView"
+            else -> "Native Android"
+        }
+    }
+
+    private fun extractFontsAndInspectApk(
         apkPath: String,
+        pkgTag: String,
         out: MutableList<ExtractedFontAsset>,
-        seenKeys: MutableSet<String>
+        seenKeys: MutableSet<String>,
+        fw: FrameworkFlags
     ) {
         val file = File(apkPath)
         if (!file.exists() || !file.canRead()) return
@@ -115,13 +150,27 @@ object TargetAppFontInspector {
         try {
             ZipFile(file).use { zip ->
                 val entries = zip.entries()
-                while (entries.hasMoreElements() && out.size < MAX_APK_FONTS) {
+                while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.isDirectory) continue
                     val nameLower = entry.name.lowercase(Locale.US)
-                    val isTtf = nameLower.endsWith(".ttf")
-                    val isOtf = nameLower.endsWith(".otf")
-                    if (!isTtf && !isOtf) continue
+
+                    if (nameLower.contains("libflutter.so") || nameLower.contains("flutter_assets/fontmanifest.json")) {
+                        fw.hasFlutter = true
+                    } else if (nameLower.contains("libreactnative") || nameLower.endsWith("index.android.bundle")) {
+                        fw.hasReactNative = true
+                    } else if (nameLower.contains("androidx.compose") || nameLower.contains("compose.ui")) {
+                        fw.hasCompose = true
+                    } else if (nameLower.startsWith("assets/www/") || nameLower.startsWith("assets/public/")) {
+                        fw.hasWebHybrid = true
+                    }
+
+                    if (out.size >= MAX_APK_FONTS) continue
+
+                    val byExt = nameLower.endsWith(".ttf") || nameLower.endsWith(".otf")
+                    val inFontPath = nameLower.contains("font") && (nameLower.startsWith("res/") || nameLower.startsWith("assets/"))
+                    if (!byExt && !inFontPath) continue
+                    if (nameLower.endsWith(".xml") || nameLower.endsWith(".json") || nameLower.endsWith(".png")) continue
                     if (isIconOrEmojiFontName(nameLower)) continue
                     if (entry.size > MAX_FONT_BYTES || entry.size in 1..4096) continue
 
@@ -139,14 +188,14 @@ object TargetAppFontInspector {
 
                     out.add(
                         ExtractedFontAsset(
-                            id = "sazumi_f_apk_${out.size}",
+                            id = "sazumi_f_${pkgTag}_${out.size}",
                             displayName = meta.displayName,
                             familyName = meta.familyName,
                             weight = meta.weight,
                             isItalic = meta.isItalic,
                             isVariable = meta.isVariable,
                             source = "apk",
-                            extension = if (isOtf) "otf" else "ttf",
+                            extension = if (meta.isOpenType) "otf" else "ttf",
                             bytes = bytes
                         )
                     )
@@ -211,7 +260,7 @@ object TargetAppFontInspector {
             File("/system_ext/etc/fonts_customization.xml"),
             File("/system/etc/fonts.xml")
         )
-        val result = ArrayList<String>(12)
+        val result = ArrayList<String>(14)
         val familyRegex = Regex("""<family[^>]*name="(?:sans-serif|google-sans|miui|misans|sec-roboto|oneplus-sans|roboto)[^"]*"[^>]*>([\s\S]*?)</family>""", RegexOption.IGNORE_CASE)
         val fontRegex = Regex("""<font[^>]*style="normal"[^>]*>([^<]+\.(?:ttf|otf))</font>""", RegexOption.IGNORE_CASE)
         val fontAnyRegex = Regex("""<font[^>]*>([^<]+\.(?:ttf|otf))</font>""", RegexOption.IGNORE_CASE)
@@ -268,7 +317,7 @@ object TargetAppFontInspector {
                 isItalic = meta.isItalic,
                 isVariable = meta.isVariable,
                 source = "system",
-                extension = if (f.name.lowercase(Locale.US).endsWith(".otf")) "otf" else "ttf",
+                extension = if (meta.isOpenType) "otf" else "ttf",
                 bytes = bytes
             )
         )
@@ -280,7 +329,8 @@ object TargetAppFontInspector {
         val familyName: String,
         val weight: Int,
         val isItalic: Boolean,
-        val isVariable: Boolean
+        val isVariable: Boolean,
+        val isOpenType: Boolean
     )
 
     private fun parseSfntMetadata(bytes: ByteArray, entryName: String): SfntMeta? {
@@ -377,7 +427,8 @@ object TargetAppFontInspector {
             familyName = family.take(32),
             weight = weight.coerceIn(300, 800),
             isItalic = italic,
-            isVariable = hasFvar
+            isVariable = hasFvar,
+            isOpenType = isOpenType
         )
     }
 

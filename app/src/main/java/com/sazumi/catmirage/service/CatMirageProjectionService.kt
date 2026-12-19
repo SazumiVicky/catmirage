@@ -40,7 +40,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -366,32 +368,49 @@ class CatMirageProjectionService : Service() {
                 MirageSessionStore.updateSession(initialSession, capturedBitmap)
                 launchMirageCanvasActivity()
 
-                val fusedNodes = DualInspectorFusionEngine.inspect(
-                    capturedBitmap,
-                    rawA11yNodes,
-                    initialPkg
-                )
-
-                val resolvedPkg = if (initialPkg != "android.system" && initialPkg.isNotBlank()) {
-                    initialPkg
+                val knownPkg = initialPkg != "android.system" && initialPkg.isNotBlank()
+                val (fusedNodes, fontResult) = if (knownPkg) {
+                    coroutineScope {
+                        val ocrJob = async(Dispatchers.Default) {
+                            DualInspectorFusionEngine.inspect(
+                                capturedBitmap,
+                                rawA11yNodes,
+                                initialPkg
+                            )
+                        }
+                        val fontJob = async(Dispatchers.IO) {
+                            TargetAppFontInspector.inspectAppAndSystemFonts(
+                                this@CatMirageProjectionService,
+                                initialPkg
+                            )
+                        }
+                        ocrJob.await() to fontJob.await()
+                    }
                 } else {
-                    VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(
-                        this@CatMirageProjectionService,
-                        fusedNodes
-                    ) ?: "android.system"
-                }
-
-                val fontResult = withContext(Dispatchers.IO) {
-                    TargetAppFontInspector.inspectAppAndSystemFonts(
-                        this@CatMirageProjectionService,
-                        resolvedPkg
+                    val nodes = DualInspectorFusionEngine.inspect(
+                        capturedBitmap,
+                        rawA11yNodes,
+                        initialPkg
                     )
+                    val detectedPkg = VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(
+                        this@CatMirageProjectionService,
+                        nodes
+                    ) ?: "android.system"
+                    val fonts = withContext(Dispatchers.IO) {
+                        TargetAppFontInspector.inspectAppAndSystemFonts(
+                            this@CatMirageProjectionService,
+                            detectedPkg
+                        )
+                    }
+                    nodes to fonts
                 }
 
                 MirageSessionStore.updateSessionInspection(
                     sessionId = sessionId,
                     nodes = fusedNodes,
+                    targetPackage = fontResult.packageName,
                     targetAppName = fontResult.appName,
+                    targetFramework = fontResult.framework,
                     extractedFonts = fontResult.fonts,
                     ready = true
                 )

@@ -316,8 +316,38 @@ class SazumiWebBridge(
             MirageSessionStore.updateSessionFonts(
                 targetPackage = result.packageName,
                 targetAppName = result.appName,
+                targetFramework = result.framework,
                 extractedFonts = result.fonts
             )
+        }
+    }
+
+    @JavascriptInterface
+    fun sazumi_inspect_apk_deep(targetPackage: String) {
+        scope.launch(Dispatchers.IO) {
+            val result = TargetAppFontInspector.inspectAppAndSystemFonts(activity, targetPackage)
+            MirageSessionStore.cachePreviewFonts(result.fonts)
+            val ts = System.currentTimeMillis()
+            val fontsArr = org.json.JSONArray()
+            for (f in result.fonts) {
+                fontsArr.put(f.toJson(ts))
+            }
+            val payload = JSONObject().apply {
+                put("sazumi_app_name", result.appName)
+                put("sazumi_package", result.packageName)
+                put("sazumi_version", result.versionName)
+                put("sazumi_framework", result.framework)
+                put("sazumi_apk_font_count", result.fonts.count { it.source == "apk" })
+                put("sazumi_sys_font_count", result.fonts.count { it.source == "system" })
+                put("sazumi_fonts", fontsArr)
+            }.toString()
+            val quoted = JSONObject.quote(payload)
+            withContext(Dispatchers.Main) {
+                webView.evaluateJavascript(
+                    "window.sazumi_on_apk_deep_inspect && window.sazumi_on_apk_deep_inspect($quoted);",
+                    null
+                )
+            }
         }
     }
 

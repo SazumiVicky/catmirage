@@ -31,6 +31,8 @@ import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.service.CatMirageProjectionService
 import com.sazumi.catmirage.state.MirageSessionStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -219,18 +221,31 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
                 startActivity(intent)
             }
 
-            val fusedNodes = DualInspectorFusionEngine.inspect(bmp, emptyList(), initPkg)
-            val resolvedPkg = if (pinnedPkg.isNotBlank()) {
-                pinnedPkg
+            val (fusedNodes, fontResult) = if (pinnedPkg.isNotBlank()) {
+                coroutineScope {
+                    val ocrJob = async(Dispatchers.Default) {
+                        DualInspectorFusionEngine.inspect(bmp, emptyList(), initPkg)
+                    }
+                    val fontJob = async(Dispatchers.IO) {
+                        TargetAppFontInspector.inspectAppAndSystemFonts(this@MainActivity, pinnedPkg)
+                    }
+                    ocrJob.await() to fontJob.await()
+                }
             } else {
-                VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(this@MainActivity, fusedNodes)
-                    ?: "android.system"
+                val nodes = DualInspectorFusionEngine.inspect(bmp, emptyList(), initPkg)
+                val resolvedPkg = VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(
+                    this@MainActivity,
+                    nodes
+                ) ?: "android.system"
+                val fonts = TargetAppFontInspector.inspectAppAndSystemFonts(this@MainActivity, resolvedPkg)
+                nodes to fonts
             }
-            val fontResult = TargetAppFontInspector.inspectAppAndSystemFonts(this@MainActivity, resolvedPkg)
             MirageSessionStore.updateSessionInspection(
                 sessionId = sessionId,
                 nodes = fusedNodes,
+                targetPackage = fontResult.packageName,
                 targetAppName = fontResult.appName,
+                targetFramework = fontResult.framework,
                 extractedFonts = fontResult.fonts,
                 ready = true
             )

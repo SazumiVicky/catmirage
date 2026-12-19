@@ -949,6 +949,111 @@ input {
   flex-direction: column;
 }
 
+.sazumi_apk_detail {
+  display: flex;
+  flex-direction: column;
+}
+
+.sazumi_apk_head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0 12px 0;
+}
+
+.sazumi_apk_title_row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sazumi_apk_name {
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--sazumi_ink_primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sazumi_apk_metrics {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 0;
+  border-top: 1px solid var(--sazumi_hairline);
+  border-bottom: 1px solid var(--sazumi_hairline);
+}
+
+.sazumi_apk_font_scroll {
+  max-height: 30vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.sazumi_apk_font_row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--sazumi_hairline);
+}
+
+.sazumi_apk_font_row:last-child {
+  border-bottom: none;
+}
+
+.sazumi_apk_font_meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sazumi_apk_font_title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sazumi_ink_primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sazumi_apk_font_tag {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--sazumi_ink_secondary);
+  flex-shrink: 0;
+}
+
+.sazumi_apk_font_tag.sazumi_tag_apk {
+  color: var(--sazumi_cyan);
+}
+
+.sazumi_apk_specimen {
+  font-size: 17px;
+  line-height: 1.25;
+  color: var(--sazumi_ink_primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sazumi_apk_empty {
+  padding: 18px 0;
+  font-size: 12.5px;
+  font-weight: 300;
+  color: var(--sazumi_ink_secondary);
+}
+
+.sazumi_apk_apply_btn {
+  padding-top: 14px;
+}
+
 .sazumi_numeric_bar {
   display: flex;
   align-items: center;
