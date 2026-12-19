@@ -1,0 +1,343 @@
+package com.sazumi.catmirage.engine
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.sazumi.catmirage.model.MirageNode
+import com.sazumi.catmirage.model.NodeKind
+import com.sazumi.catmirage.model.NodeSource
+import com.sazumi.catmirage.model.RawTextNode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.math.max
+import kotlin.math.min
+
+object DualInspectorFusionEngine {
+
+    private val recognizer by lazy {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    private val currencyRegex = Regex(
+        """(?i)(?:[$€£¥₹₩₿]|Rp\.?|USD|EUR|GBP|IDR|USDT|USDC|BTC|ETH|SOL|BNB)\s*[+-]?\d[\d,.\s]*|[+-]?\d[\d,.\s]*\s*(?:[$€£¥₹₩₿]|USD|EUR|GBP|IDR|USDT|USDC|BTC|ETH|SOL|BNB)"""
+    )
+    private val percentRegex = Regex("""^[+-]?\s*\d+(?:[.,]\d+)?\s*%$""")
+    private val timeRegex = Regex("""^\d{1,2}:\d{2}(?::\d{2})?(?:\s?[APap][Mm])?$""")
+    private val numberRegex = Regex("""^[+-]?\s*\d[\d,.\s]*$""")
+
+    suspend fun inspect(
+        bitmap: Bitmap,
+        a11yNodes: List<RawTextNode>,
+        targetPackage: String
+    ): List<MirageNode> = withContext(Dispatchers.Default) {
+        val ocrNodes = runOcrOnBitmap(bitmap, targetPackage)
+        fuseNodes(bitmap, a11yNodes, ocrNodes, targetPackage)
+    }
+
+    suspend fun buildQuickA11yNodes(
+        bitmap: Bitmap,
+        a11yNodes: List<RawTextNode>,
+        targetPackage: String
+    ): List<MirageNode> = withContext(Dispatchers.Default) {
+        val cleaned = filterValidNodes(a11yNodes, bitmap.width, bitmap.height)
+        cleaned.mapIndexed { index, raw ->
+            val rect = Rect(raw.left, raw.top, raw.right, raw.bottom)
+            MirageNode(
+                id = "sazumi_node_a11y_$index",
+                originalText = raw.text,
+                left = rect.left,
+                top = rect.top,
+                right = rect.right,
+                bottom = rect.bottom,
+                source = NodeSource.A11Y,
+                kind = classifyText(raw.text),
+                viewId = raw.viewId,
+                packageName = raw.packageName ?: targetPackage,
+                style = PixelStyleSampler.sample(bitmap, rect)
+            )
+        }
+    }
+
+    suspend fun inspectRegion(
+        bitmap: Bitmap,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        targetPackage: String
+    ): MirageNode = withContext(Dispatchers.Default) {
+        val cl = left.coerceIn(0, bitmap.width - 2)
+        val ct = top.coerceIn(0, bitmap.height - 2)
+        val cr = right.coerceIn(cl + 2, bitmap.width)
+        val cb = bottom.coerceIn(ct + 2, bitmap.height)
+        val crop = Bitmap.createBitmap(bitmap, cl, ct, cr - cl, cb - ct)
+        val recognized = try {
+            runRawTextRecognition(crop)?.text?.trim()?.replace('\n', ' ') ?: ""
+        } finally {
+            crop.recycle()
+        }
+        val rect = Rect(cl, ct, cr, cb)
+        val style = PixelStyleSampler.sample(bitmap, rect)
+        val finalText = recognized.ifBlank { "0.00" }
+        MirageNode(
+            id = "sazumi_node_manual_${System.nanoTime()}",
+            originalText = finalText,
+            left = cl,
+            top = ct,
+            right = cr,
+            bottom = cb,
+            source = if (recognized.isNotBlank()) NodeSource.OCR else NodeSource.MANUAL,
+            kind = classifyText(finalText),
+            viewId = null,
+            packageName = targetPackage,
+            style = style
+        )
+    }
+
+    private suspend fun runOcrOnBitmap(bitmap: Bitmap, targetPackage: String): List<RawTextNode> {
+        val result = runRawTextRecognition(bitmap) ?: return emptyList()
+        val nodes = ArrayList<RawTextNode>(64)
+        for (block in result.textBlocks) {
+            for (line in block.lines) {
+                val box = line.boundingBox ?: continue
+                val text = line.text.trim()
+                if (text.isEmpty()) continue
+                nodes.add(
+                    RawTextNode(
+                        text = text,
+                        left = box.left,
+                        top = box.top,
+                        right = box.right,
+                        bottom = box.bottom,
+                        source = NodeSource.OCR,
+                        packageName = targetPackage
+                    )
+                )
+            }
+        }
+        return nodes
+    }
+
+    private suspend fun runRawTextRecognition(bitmap: Bitmap): Text? =
+        suspendCancellableCoroutine { cont ->
+            val input = InputImage.fromBitmap(bitmap, 0)
+            recognizer.process(input)
+                .addOnSuccessListener { text ->
+                    if (cont.isActive) cont.resume(text)
+                }
+                .addOnFailureListener {
+                    if (cont.isActive) cont.resume(null)
+                }
+        }
+
+    private fun fuseNodes(
+        bitmap: Bitmap,
+        rawA11y: List<RawTextNode>,
+        rawOcr: List<RawTextNode>,
+        targetPackage: String
+    ): List<MirageNode> {
+        val bw = bitmap.width
+        val bh = bitmap.height
+        val a11yList = filterValidNodes(rawA11y, bw, bh)
+        val ocrList = filterValidNodes(rawOcr, bw, bh)
+        val matchedOcr = BooleanArray(ocrList.size)
+        val fusedRaw = ArrayList<RawTextNode>(a11yList.size + ocrList.size)
+
+        for (aNode in a11yList) {
+            val childOcrIndices = ArrayList<Int>()
+            for (i in ocrList.indices) {
+                if (matchedOcr[i]) continue
+                val oNode = ocrList[i]
+                val containment = containmentRatio(oNode, aNode)
+                if (containment >= 0.65f) {
+                    childOcrIndices.add(i)
+                }
+            }
+
+            if (childOcrIndices.size >= 2 && aNode.text.contains('\n')) {
+                for (idx in childOcrIndices) {
+                    matchedOcr[idx] = true
+                    val child = ocrList[idx]
+                    fusedRaw.add(
+                        child.copy(
+                            source = NodeSource.DUAL,
+                            viewId = aNode.viewId,
+                            className = aNode.className,
+                            packageName = aNode.packageName ?: targetPackage
+                        )
+                    )
+                }
+                continue
+            }
+
+            var bestIdx = -1
+            var bestScore = 0f
+            for (i in ocrList.indices) {
+                if (matchedOcr[i]) continue
+                val oNode = ocrList[i]
+                val iou = intersectionOverUnion(aNode, oNode)
+                val contain = max(containmentRatio(aNode, oNode), containmentRatio(oNode, aNode))
+                val score = max(iou, contain * 0.85f)
+                if (score > bestScore && score >= 0.35f) {
+                    bestScore = score
+                    bestIdx = i
+                }
+            }
+
+            if (bestIdx >= 0) {
+                matchedOcr[bestIdx] = true
+                val oNode = ocrList[bestIdx]
+                val preferOcrBounds = oNode.area in 1 until (aNode.area * 1.15f).toInt()
+                val chosenLeft = if (preferOcrBounds) oNode.left else aNode.left
+                val chosenTop = if (preferOcrBounds) oNode.top else aNode.top
+                val chosenRight = if (preferOcrBounds) oNode.right else aNode.right
+                val chosenBottom = if (preferOcrBounds) oNode.bottom else aNode.bottom
+                val chosenText = if (aNode.text.length >= oNode.text.length && !aNode.text.contains('\n')) {
+                    aNode.text
+                } else {
+                    oNode.text
+                }
+                fusedRaw.add(
+                    RawTextNode(
+                        text = chosenText,
+                        left = chosenLeft,
+                        top = chosenTop,
+                        right = chosenRight,
+                        bottom = chosenBottom,
+                        source = NodeSource.DUAL,
+                        viewId = aNode.viewId,
+                        className = aNode.className,
+                        packageName = aNode.packageName ?: targetPackage
+                    )
+                )
+            } else {
+                if (aNode.width <= bw * 0.96f && aNode.height <= bh * 0.25f) {
+                    fusedRaw.add(aNode)
+                }
+            }
+        }
+
+        for (i in ocrList.indices) {
+            if (!matchedOcr[i]) {
+                fusedRaw.add(ocrList[i])
+            }
+        }
+
+        val deduplicated = deduplicateOverlaps(fusedRaw)
+        deduplicated.sortWith(compareBy<RawTextNode> { it.top / 24 }.thenBy { it.left })
+
+        return deduplicated.mapIndexed { idx, raw ->
+            val rect = Rect(
+                raw.left.coerceIn(0, bw - 1),
+                raw.top.coerceIn(0, bh - 1),
+                raw.right.coerceIn(1, bw),
+                raw.bottom.coerceIn(1, bh)
+            )
+            MirageNode(
+                id = "sazumi_node_${idx}_${raw.source.code}",
+                originalText = raw.text,
+                left = rect.left,
+                top = rect.top,
+                right = rect.right,
+                bottom = rect.bottom,
+                source = raw.source,
+                kind = classifyText(raw.text),
+                viewId = raw.viewId,
+                packageName = raw.packageName ?: targetPackage,
+                style = PixelStyleSampler.sample(bitmap, rect)
+            )
+        }
+    }
+
+    private fun filterValidNodes(nodes: List<RawTextNode>, bw: Int, bh: Int): List<RawTextNode> {
+        return nodes.mapNotNull { n ->
+            val l = n.left.coerceIn(0, bw)
+            val t = n.top.coerceIn(0, bh)
+            val r = n.right.coerceIn(0, bw)
+            val b = n.bottom.coerceIn(0, bh)
+            val text = n.text.trim()
+            if (text.isEmpty() || r - l < 8 || b - t < 8) {
+                null
+            } else {
+                n.copy(text = text, left = l, top = t, right = r, bottom = b)
+            }
+        }
+    }
+
+    private fun deduplicateOverlaps(nodes: List<RawTextNode>): MutableList<RawTextNode> {
+        val result = ArrayList<RawTextNode>(nodes.size)
+        val sorted = nodes.sortedByDescending { priorityScore(it) }
+        for (candidate in sorted) {
+            var duplicate = false
+            for (kept in result) {
+                val iou = intersectionOverUnion(candidate, kept)
+                if (iou >= 0.62f) {
+                    duplicate = true
+                    break
+                }
+                if (containmentRatio(candidate, kept) >= 0.85f &&
+                    normalizeText(kept.text).contains(normalizeText(candidate.text))
+                ) {
+                    duplicate = true
+                    break
+                }
+            }
+            if (!duplicate) {
+                result.add(candidate)
+            }
+        }
+        return result
+    }
+
+    private fun priorityScore(node: RawTextNode): Int = when (node.source) {
+        NodeSource.DUAL -> 300
+        NodeSource.OCR -> 200
+        NodeSource.A11Y -> 100
+        NodeSource.MANUAL -> 400
+    }
+
+    private fun normalizeText(text: String): String {
+        return text.lowercase(Locale.US).replace(Regex("\\s+"), "")
+    }
+
+    private fun intersectionOverUnion(a: RawTextNode, b: RawTextNode): Float {
+        val interL = max(a.left, b.left)
+        val interT = max(a.top, b.top)
+        val interR = min(a.right, b.right)
+        val interB = min(a.bottom, b.bottom)
+        val interW = (interR - interL).coerceAtLeast(0)
+        val interH = (interB - interT).coerceAtLeast(0)
+        val interArea = (interW * interH).toFloat()
+        if (interArea <= 0f) return 0f
+        val unionArea = (a.area + b.area).toFloat() - interArea
+        return if (unionArea > 0f) interArea / unionArea else 0f
+    }
+
+    private fun containmentRatio(inner: RawTextNode, outer: RawTextNode): Float {
+        if (inner.area <= 0) return 0f
+        val interL = max(inner.left, outer.left)
+        val interT = max(inner.top, outer.top)
+        val interR = min(inner.right, outer.right)
+        val interB = min(inner.bottom, outer.bottom)
+        val interW = (interR - interL).coerceAtLeast(0)
+        val interH = (interB - interT).coerceAtLeast(0)
+        return (interW * interH).toFloat() / inner.area.toFloat()
+    }
+
+    fun classifyText(text: String): NodeKind {
+        val trimmed = text.trim()
+        return when {
+            currencyRegex.containsMatchIn(trimmed) -> NodeKind.CURRENCY
+            percentRegex.matches(trimmed) -> NodeKind.PERCENT
+            timeRegex.matches(trimmed) -> NodeKind.TIME
+            numberRegex.matches(trimmed) -> NodeKind.NUMBER
+            else -> NodeKind.TEXT
+        }
+    }
+}

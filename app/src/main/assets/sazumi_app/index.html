@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#060608" />
+  <title>CatMirage</title>
+  <link rel="stylesheet" href="../sazumi_fonts/sazumi_roboto.css" />
+  <link rel="stylesheet" href="../sazumi_icons/sazumi_phosphor_thin.css" />
+  <link rel="stylesheet" href="../sazumi_icons/sazumi_phosphor_regular.css" />
+  <link rel="stylesheet" href="./sazumi_spatial.css" />
+</head>
+<body class="sazumi_body" data-sazumi-mode="hub">
+
+  <main id="sazumi_hub_view" class="sazumi_hub_view" aria-label="CatMirage Spatial Hub">
+    <div class="sazumi_hub_stage">
+      <header class="sazumi_hub_header">
+        <div class="sazumi_brand_lockup">
+          <svg class="sazumi_cat_emblem" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <path d="M9 17.5L11 7.5L17.2 13A11.4 11.4 0 0 1 22.8 13L29 7.5L31 17.5A11.8 11.8 0 1 1 9 17.5Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="20" cy="22.8" r="4.6" stroke="currentColor" stroke-width="1.2" opacity="0.52" />
+            <circle cx="20" cy="22.8" r="1.6" fill="currentColor" />
+          </svg>
+          <div class="sazumi_brand_copy">
+            <span class="sazumi_brand_name">CatMirage</span>
+            <span id="sazumi_runtime_badge" class="sazumi_brand_meta sazumi_tabular">STANDBY · NON-ROOT</span>
+          </div>
+        </div>
+        <button id="sazumi_btn_open_last" class="sazumi_ghost_icon_btn sazumi_hidden" type="button" aria-label="Resume Canvas">
+          <i class="ph-thin ph-corners-out"></i>
+        </button>
+      </header>
+
+      <section class="sazumi_hero_telemetry">
+        <div class="sazumi_hero_eyebrow">SPATIAL MIRAGE ENGINE</div>
+        <div id="sazumi_hero_status_title" class="sazumi_hero_title">Ready to Freeze</div>
+        <div class="sazumi_hero_metrics">
+          <div class="sazumi_metric_cell">
+            <span class="sazumi_metric_label">CAPTURES</span>
+            <span id="sazumi_metric_captures" class="sazumi_metric_value sazumi_tabular">00</span>
+          </div>
+          <div class="sazumi_metric_divider"></div>
+          <div class="sazumi_metric_cell">
+            <span class="sazumi_metric_label">INSPECTOR</span>
+            <span class="sazumi_metric_value">A11Y + OCR</span>
+          </div>
+          <div class="sazumi_metric_divider"></div>
+          <div class="sazumi_metric_cell">
+            <span class="sazumi_metric_label">RUNTIME</span>
+            <span id="sazumi_metric_api" class="sazumi_metric_value sazumi_tabular">API 35</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="sazumi_capability_ledger" aria-label="System Permissions">
+        <div class="sazumi_ledger_row" data-sazumi-perm="overlay">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-stack sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">Floating Reticle Overlay</span>
+              <span class="sazumi_ledger_sub">Edge-to-edge trigger &amp; mirage lock</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_overlay_btn" class="sazumi_hairline_action" type="button">Grant</button>
+        </div>
+
+        <div class="sazumi_ledger_row" data-sazumi-perm="a11y">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-scan sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">Accessibility Inspector</span>
+              <span class="sazumi_ledger_sub">Live text tree bounds &amp; instant capture</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_a11y_btn" class="sazumi_hairline_action" type="button">Enable</button>
+        </div>
+
+        <div class="sazumi_ledger_row" data-sazumi-perm="projection">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-aperture sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">MediaProjection Stream</span>
+              <span class="sazumi_ledger_sub">Zero-root raw frame buffer across apps</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_projection_btn" class="sazumi_hairline_action" type="button">Arm</button>
+        </div>
+
+        <div class="sazumi_ledger_row" data-sazumi-perm="notif">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-bell-simple sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">Spatial Control Channel</span>
+              <span class="sazumi_ledger_sub">Quick freeze trigger from status shade</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_notif_btn" class="sazumi_hairline_action" type="button">Allow</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="sazumi_dock_anchor">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_hub_dock">
+        <div class="sazumi_sheet_handle"></div>
+        <div class="sazumi_dock_primary_row">
+          <button id="sazumi_btn_arm_primary" class="sazumi_primary_trigger" type="button">
+            <span class="sazumi_trigger_dot"></span>
+            <span id="sazumi_arm_label">Arm Spatial Engine</span>
+            <i class="ph ph-arrow-up-right"></i>
+          </button>
+        </div>
+        <div class="sazumi_dock_divider"></div>
+        <div class="sazumi_dock_secondary_row">
+          <button id="sazumi_btn_sandbox" class="sazumi_flat_tool_btn" type="button">
+            <i class="ph-thin ph-sparkle"></i>
+            <span>Sandbox Freeze</span>
+          </button>
+          <div class="sazumi_v_divider"></div>
+          <button id="sazumi_btn_toggle_pill" class="sazumi_flat_tool_btn" type="button">
+            <i class="ph-thin ph-cat"></i>
+            <span id="sazumi_pill_toggle_label">Reticle Off</span>
+          </button>
+          <div class="sazumi_v_divider"></div>
+          <button id="sazumi_btn_instant_freeze" class="sazumi_flat_tool_btn" type="button">
+            <i class="ph-thin ph-snowflake"></i>
+            <span>Freeze Now</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <section id="sazumi_canvas_view" class="sazumi_canvas_view sazumi_hidden" aria-label="Live Freeze Canvas">
+    <div id="sazumi_canvas_stage" class="sazumi_canvas_stage">
+      <canvas id="sazumi_mirage_canvas" class="sazumi_mirage_canvas"></canvas>
+      <div id="sazumi_reticle_layer" class="sazumi_reticle_layer"></div>
+      <div id="sazumi_lasso_box" class="sazumi_lasso_box sazumi_hidden"></div>
+      <div id="sazumi_eyedropper_ring" class="sazumi_eyedropper_ring sazumi_hidden"></div>
+    </div>
+
+    <div id="sazumi_top_hud" class="sazumi_top_hud_wrap">
+      <div class="ios-liquid-glass sazumi_spatial_hud">
+        <button id="sazumi_hud_close" class="sazumi_hud_icon_btn" type="button" aria-label="Exit Freeze">
+          <i class="ph-thin ph-x"></i>
+        </button>
+        <div class="sazumi_hud_sep"></div>
+        <button id="sazumi_hud_filter" class="sazumi_hud_pill_btn" type="button">
+          <svg class="sazumi_micro_cat" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 9L5.5 4L8.6 6.8A5.4 5.4 0 0 1 11.4 6.8L14.5 4L15.5 9A5.8 5.8 0 1 1 4.5 9Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+          </svg>
+          <span id="sazumi_hud_filter_label">All</span>
+          <span id="sazumi_hud_node_count" class="sazumi_hud_counter sazumi_tabular">0</span>
+        </button>
+        <button id="sazumi_hud_lasso" class="sazumi_hud_icon_btn" type="button" aria-label="Manual OCR Region">
+          <i class="ph-thin ph-selection-plus"></i>
+        </button>
+        <button id="sazumi_hud_undo" class="sazumi_hud_icon_btn" type="button" aria-label="Undo" disabled>
+          <i class="ph-thin ph-arrow-u-up-left"></i>
+        </button>
+        <button id="sazumi_hud_peek" class="sazumi_hud_icon_btn" type="button" aria-label="Hold to Peek Original">
+          <i class="ph-thin ph-eye"></i>
+        </button>
+        <div class="sazumi_hud_sep"></div>
+        <button id="sazumi_hud_export" class="sazumi_hud_icon_btn sazumi_hud_accent" type="button" aria-label="Present or Export">
+          <i class="ph ph-sparkle"></i>
+        </button>
+      </div>
+      <div id="sazumi_scan_status" class="ios-liquid-glass sazumi_scan_pill sazumi_hidden">
+        <span class="sazumi_scan_pulse"></span>
+        <span>Dual OCR Fusion</span>
+      </div>
+    </div>
+
+    <div id="sazumi_editor_anchor" class="sazumi_sheet_anchor sazumi_sheet_dismissed">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_editor_sheet">
+        <div class="sazumi_sheet_handle"></div>
+        <div class="sazumi_sheet_topbar">
+          <div class="sazumi_node_meta_group">
+            <span id="sazumi_node_source_tag" class="sazumi_meta_tag">DUAL</span>
+            <span class="sazumi_meta_dot"></span>
+            <span id="sazumi_node_kind_tag" class="sazumi_meta_tag">CURRENCY</span>
+            <span class="sazumi_meta_dot"></span>
+            <span id="sazumi_node_dims_tag" class="sazumi_meta_tag sazumi_tabular">0×0</span>
+          </div>
+          <div class="sazumi_sheet_top_actions">
+            <button id="sazumi_node_reset_btn" class="sazumi_text_action" type="button">Reset</button>
+            <button id="sazumi_node_done_btn" class="sazumi_icon_close" type="button" aria-label="Close Editor">
+              <i class="ph-thin ph-check"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="sazumi_input_zone">
+          <input
+            id="sazumi_node_text_input"
+            class="sazumi_hero_input sazumi_tabular"
+            type="text"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="Edit visible value"
+          />
+        </div>
+
+        <div id="sazumi_numeric_bar" class="sazumi_numeric_bar sazumi_hidden">
+          <button class="sazumi_math_btn sazumi_tabular" data-sazumi-math="pct:-10" type="button">-10%</button>
+          <button class="sazumi_math_btn sazumi_tabular" data-sazumi-math="pct:10" type="button">+10%</button>
+          <button class="sazumi_math_btn sazumi_tabular" data-sazumi-math="mul:2" type="button">×2</button>
+          <button class="sazumi_math_btn sazumi_tabular" data-sazumi-math="mul:10" type="button">×10</button>
+          <button class="sazumi_math_btn sazumi_tabular" data-sazumi-math="sign:flip" type="button">±</button>
+          <button class="sazumi_math_btn" data-sazumi-math="rand:1" type="button">Rand</button>
+        </div>
+
+        <div class="sazumi_tab_strip" role="tablist">
+          <button class="sazumi_tab_btn sazumi_tab_active" data-sazumi-tab="type" type="button">Typography</button>
+          <button class="sazumi_tab_btn" data-sazumi-tab="inpaint" type="button">Inpaint</button>
+          <button class="sazumi_tab_btn" data-sazumi-tab="position" type="button">Position</button>
+        </div>
+
+        <div id="sazumi_panel_type" class="sazumi_tab_panel">
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Size</span>
+            <input id="sazumi_slider_size" class="sazumi_range" type="range" min="10" max="180" step="0.5" />
+            <span id="sazumi_val_size" class="sazumi_ctrl_val sazumi_tabular">24px</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Weight</span>
+            <div class="sazumi_seg_row" id="sazumi_weight_group">
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="300" type="button">300</button>
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="400" type="button">400</button>
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="500" type="button">500</button>
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="700" type="button">700</button>
+            </div>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Align</span>
+            <div class="sazumi_seg_row" id="sazumi_align_group">
+              <button class="sazumi_seg_item" data-sazumi-align="left" type="button"><i class="ph-thin ph-text-align-left"></i></button>
+              <button class="sazumi_seg_item" data-sazumi-align="center" type="button"><i class="ph-thin ph-text-align-center"></i></button>
+              <button class="sazumi_seg_item" data-sazumi-align="right" type="button"><i class="ph-thin ph-text-align-right"></i></button>
+            </div>
+            <span class="sazumi_ctrl_label sazumi_spacer_left">Track</span>
+            <input id="sazumi_slider_tracking" class="sazumi_range sazumi_range_compact" type="range" min="-3" max="8" step="0.2" value="0" />
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Ink</span>
+            <div class="sazumi_swatch_row">
+              <button id="sazumi_fg_auto_swatch" class="sazumi_swatch_dot" type="button" aria-label="Sampled Ink"></button>
+              <button class="sazumi_swatch_dot" data-sazumi-fg="#FFFFFF" style="--sazumi_dot:#FFFFFF" type="button"></button>
+              <button class="sazumi_swatch_dot" data-sazumi-fg="#4ADE80" style="--sazumi_dot:#4ADE80" type="button"></button>
+              <button class="sazumi_swatch_dot" data-sazumi-fg="#F87171" style="--sazumi_dot:#F87171" type="button"></button>
+              <button class="sazumi_swatch_dot" data-sazumi-fg="#94A3B8" style="--sazumi_dot:#94A3B8" type="button"></button>
+              <button class="sazumi_swatch_dot" data-sazumi-fg="#111216" style="--sazumi_dot:#111216" type="button"></button>
+              <label class="sazumi_color_wheel_btn" aria-label="Custom Ink Color">
+                <i class="ph-thin ph-palette"></i>
+                <input id="sazumi_fg_picker" type="color" value="#FFFFFF" />
+              </label>
+              <button id="sazumi_fg_eyedropper" class="sazumi_mini_icon_btn" type="button" aria-label="Sample Ink From Screen">
+                <i class="ph-thin ph-eyedropper"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="sazumi_panel_inpaint" class="sazumi_tab_panel sazumi_hidden">
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Patch</span>
+            <div class="sazumi_seg_row" id="sazumi_inpaint_mode_group">
+              <button class="sazumi_seg_item" data-sazumi-inpaint="seamless" type="button">Seamless</button>
+              <button class="sazumi_seg_item" data-sazumi-inpaint="gradient" type="button">Gradient</button>
+              <button class="sazumi_seg_item" data-sazumi-inpaint="solid" type="button">Solid</button>
+              <button class="sazumi_seg_item" data-sazumi-inpaint="feather" type="button">Feather</button>
+            </div>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Bleed</span>
+            <input id="sazumi_slider_bleed" class="sazumi_range" type="range" min="0" max="18" step="1" value="3" />
+            <span id="sazumi_val_bleed" class="sazumi_ctrl_val sazumi_tabular">3px</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Grain</span>
+            <input id="sazumi_slider_grain" class="sazumi_range" type="range" min="0" max="10" step="1" value="1" />
+            <span id="sazumi_val_grain" class="sazumi_ctrl_val sazumi_tabular">1%</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Backdrop</span>
+            <div class="sazumi_swatch_row">
+              <button id="sazumi_bg_auto_swatch" class="sazumi_swatch_dot" type="button" aria-label="Sampled Backdrop"></button>
+              <label class="sazumi_color_wheel_btn" aria-label="Custom Backdrop Color">
+                <i class="ph-thin ph-drop"></i>
+                <input id="sazumi_bg_picker" type="color" value="#060608" />
+              </label>
+              <button id="sazumi_bg_eyedropper" class="sazumi_mini_icon_btn" type="button" aria-label="Sample Backdrop From Screen">
+                <i class="ph-thin ph-eyedropper"></i>
+              </button>
+              <span id="sazumi_bg_hex_label" class="sazumi_hex_readout sazumi_tabular">#060608</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="sazumi_panel_position" class="sazumi_tab_panel sazumi_hidden">
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Nudge</span>
+            <div class="sazumi_nudge_group">
+              <button class="sazumi_nudge_btn" data-sazumi-nudge="-1,0" type="button"><i class="ph-thin ph-arrow-left"></i></button>
+              <button class="sazumi_nudge_btn" data-sazumi-nudge="0,-1" type="button"><i class="ph-thin ph-arrow-up"></i></button>
+              <button class="sazumi_nudge_btn" data-sazumi-nudge="0,1" type="button"><i class="ph-thin ph-arrow-down"></i></button>
+              <button class="sazumi_nudge_btn" data-sazumi-nudge="1,0" type="button"><i class="ph-thin ph-arrow-right"></i></button>
+            </div>
+            <span id="sazumi_val_offset" class="sazumi_ctrl_val sazumi_tabular">0, 0</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Offset X</span>
+            <input id="sazumi_slider_ox" class="sazumi_range" type="range" min="-80" max="80" step="1" value="0" />
+            <span id="sazumi_val_ox" class="sazumi_ctrl_val sazumi_tabular">0px</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Offset Y</span>
+            <input id="sazumi_slider_oy" class="sazumi_range" type="range" min="-80" max="80" step="1" value="0" />
+            <span id="sazumi_val_oy" class="sazumi_ctrl_val sazumi_tabular">0px</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sazumi_export_anchor" class="sazumi_sheet_anchor sazumi_sheet_dismissed">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_export_sheet">
+        <div class="sazumi_sheet_handle"></div>
+        <div class="sazumi_sheet_topbar">
+          <div class="sazumi_node_meta_group">
+            <span class="sazumi_meta_tag">MIRAGE OUTPUT</span>
+            <span class="sazumi_meta_dot"></span>
+            <span id="sazumi_export_edits_tag" class="sazumi_meta_tag sazumi_tabular">0 EDITS</span>
+          </div>
+          <button id="sazumi_export_close_btn" class="sazumi_icon_close" type="button" aria-label="Close Output">
+            <i class="ph-thin ph-x"></i>
+          </button>
+        </div>
+
+        <div class="sazumi_export_list">
+          <button id="sazumi_act_present" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-monitor-play"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">Present Pure Mirage</span>
+              <span class="sazumi_export_sub">Hide all HUD chrome · double-tap to exit</span>
+            </div>
+            <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
+          </button>
+
+          <button id="sazumi_act_lock_overlay" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-lock-simple"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">Lock Over Live Screen</span>
+              <span class="sazumi_export_sub">Project fullscreen overlay above target app</span>
+            </div>
+            <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
+          </button>
+
+          <button id="sazumi_act_save_png" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-download-simple"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">Save Lossless PNG</span>
+              <span class="sazumi_export_sub">Write native-resolution frame to gallery</span>
+            </div>
+            <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
+          </button>
+
+          <button id="sazumi_act_share_png" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-export"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">Share Mirage Frame</span>
+              <span class="sazumi_export_sub">Send directly via system share sheet</span>
+            </div>
+            <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
+          </button>
+
+          <button id="sazumi_act_reset_all" class="sazumi_export_row sazumi_danger_row" type="button">
+            <i class="ph-thin ph-arrow-counter-clockwise"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">Revert All Nodes</span>
+              <span class="sazumi_export_sub">Restore original frozen pixel frame</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="sazumi_toast" class="ios-liquid-glass sazumi_toast sazumi_hidden" role="status" aria-live="polite"></div>
+
+  <script src="./sazumi_inpaint.js"></script>
+  <script src="./sazumi_runtime.js"></script>
+</body>
+</html>
