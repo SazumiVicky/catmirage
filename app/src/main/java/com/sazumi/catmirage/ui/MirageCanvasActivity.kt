@@ -60,6 +60,7 @@ class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
             mode = "canvas",
             onRequestProjection = {},
             onRequestNotifications = {},
+            onRequestImportImage = {},
             onCloseCanvas = {
                 finishWithoutTransition()
             }

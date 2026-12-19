@@ -5,6 +5,8 @@
   const sazumi_patch_ctx = sazumi_patch_canvas.getContext("2d", { willReadFrequently: true });
   const sazumi_probe_canvas = document.createElement("canvas");
   const sazumi_probe_ctx = sazumi_probe_canvas.getContext("2d", { willReadFrequently: true });
+  const sazumi_stamp_canvas = document.createElement("canvas");
+  const sazumi_stamp_ctx = sazumi_stamp_canvas.getContext("2d");
 
   const sazumi_loaded_font_registry = new Map();
   let sazumi_active_extracted_fonts = [];
@@ -14,7 +16,7 @@
       sazumi_font_id: "builtin_system",
       sazumi_display_name: "System UI",
       sazumi_family_name: "System UI",
-      sazumi_css_family: 'system-ui, -apple-system, "Roboto", sans-serif',
+      sazumi_css_family: 'system-ui, -apple-system, "SazumiMatchRoboto", "Roboto", sans-serif',
       sazumi_weight: 0,
       sazumi_is_variable: true,
       sazumi_italic: false,
@@ -24,7 +26,37 @@
       sazumi_font_id: "builtin_roboto",
       sazumi_display_name: "Roboto",
       sazumi_family_name: "Roboto",
-      sazumi_css_family: '"Roboto", sans-serif',
+      sazumi_css_family: '"SazumiMatchRoboto", "Roboto", sans-serif',
+      sazumi_weight: 0,
+      sazumi_is_variable: false,
+      sazumi_italic: false,
+      sazumi_source: "builtin"
+    },
+    {
+      sazumi_font_id: "builtin_inter",
+      sazumi_display_name: "Inter",
+      sazumi_family_name: "Inter",
+      sazumi_css_family: '"SazumiMatchInter", system-ui, sans-serif',
+      sazumi_weight: 0,
+      sazumi_is_variable: false,
+      sazumi_italic: false,
+      sazumi_source: "builtin"
+    },
+    {
+      sazumi_font_id: "builtin_jakarta",
+      sazumi_display_name: "Plus Jakarta Sans",
+      sazumi_family_name: "Plus Jakarta Sans",
+      sazumi_css_family: '"SazumiMatchJakarta", system-ui, sans-serif',
+      sazumi_weight: 0,
+      sazumi_is_variable: false,
+      sazumi_italic: false,
+      sazumi_source: "builtin"
+    },
+    {
+      sazumi_font_id: "builtin_dmsans",
+      sazumi_display_name: "DM Sans",
+      sazumi_family_name: "DM Sans",
+      sazumi_css_family: '"SazumiMatchDMSans", system-ui, sans-serif',
       sazumi_weight: 0,
       sazumi_is_variable: false,
       sazumi_italic: false,
@@ -216,7 +248,7 @@
     const inkB = sazumi_clamp(Math.ceil(node.sazumi_ink_bottom ?? node.sazumi_bottom), inkT + 2, sh);
     const w = inkR - inkL;
     const h = inkB - inkT;
-    if (w < 4 || h < 6 || w * h > 220000) return null;
+    if (w < 4 || h < 6 || w * h > 240000) return null;
 
     const raw = sazumi_source_ctx.getImageData(inkL, inkT, w, h).data;
     const topRgb = sazumi_hex_to_rgb(node.sazumi_bg_top_hex || node.sazumi_bg_hex);
@@ -241,14 +273,10 @@
     const coreHalf = maxD * 0.42;
     let tightT = h;
     let tightB = 0;
-    let tightL = w;
-    let tightR = 0;
     for (let y = 0; y < h; y++) {
       const rowOff = y * w;
       for (let x = 0; x < w; x++) {
         if (dists[rowOff + x] >= coreHalf) {
-          if (x < tightL) tightL = x;
-          if (x > tightR) tightR = x;
           if (y < tightT) tightT = y;
           if (y > tightB) tightB = y;
         }
@@ -279,6 +307,114 @@
       inkR,
       inkB
     };
+  }
+
+  function sazumi_build_node_glyph_atlas(orig, text) {
+    if (!orig || !text) return null;
+    const chars = Array.from(text);
+    const nonSpaceChars = chars.filter((c) => !/\s/.test(c));
+    if (nonSpaceChars.length < 2) return null;
+
+    const w = orig.w;
+    const h = orig.h;
+    const colPeak = new Float32Array(w);
+    for (let x = 0; x < w; x++) {
+      let peak = 0;
+      for (let y = 0; y < h; y++) {
+        const a = orig.mask[y * w + x];
+        if (a > peak) peak = a;
+      }
+      colPeak[x] = peak;
+    }
+
+    const segments = [];
+    let inSeg = false;
+    let segStart = 0;
+    for (let x = 0; x < w; x++) {
+      if (colPeak[x] >= 0.15) {
+        if (!inSeg) {
+          inSeg = true;
+          segStart = x;
+        }
+      } else if (inSeg) {
+        segments.push({ x0: segStart, x1: x - 1 });
+        inSeg = false;
+      }
+    }
+    if (inSeg) segments.push({ x0: segStart, x1: w - 1 });
+
+    if (segments.length !== nonSpaceChars.length) {
+      return null;
+    }
+
+    const glyphs = new Map();
+    const charGaps = [];
+    const spaceGaps = [];
+    let nonSpaceIdx = 0;
+    let prevSegIdx = -1;
+    let sawSpace = false;
+
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (/\s/.test(ch)) {
+        sawSpace = true;
+        continue;
+      }
+      const seg = segments[nonSpaceIdx];
+      if (prevSegIdx >= 0) {
+        const gap = Math.max(0, seg.x0 - segments[prevSegIdx].x1 - 1);
+        if (sawSpace) {
+          spaceGaps.push(gap);
+        } else {
+          charGaps.push(gap);
+        }
+      }
+      sawSpace = false;
+      prevSegIdx = nonSpaceIdx;
+
+      const gw = seg.x1 - seg.x0 + 1;
+      if (!glyphs.has(ch) && gw >= 1 && gw <= h * 1.45) {
+        const alpha = new Float32Array(gw * h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < gw; x++) {
+            alpha[y * gw + x] = orig.mask[y * w + (seg.x0 + x)];
+          }
+        }
+        glyphs.set(ch, { w: gw, h, alpha });
+      }
+      nonSpaceIdx++;
+    }
+
+    charGaps.sort((a, b) => a - b);
+    spaceGaps.sort((a, b) => a - b);
+    const avgGap = charGaps.length ? charGaps[charGaps.length >> 1] : Math.max(1, Math.round(h * 0.08));
+    const spaceW = spaceGaps.length ? spaceGaps[spaceGaps.length >> 1] : Math.max(4, Math.round(h * 0.28));
+
+    return {
+      glyphs,
+      h,
+      inkT: orig.inkT,
+      avgGap,
+      spaceW
+    };
+  }
+
+  function sazumi_stamp_pixel_glyph(ctx, sprite, x, y, fgHex) {
+    const rgb = sazumi_hex_to_rgb(fgHex);
+    sazumi_stamp_canvas.width = sprite.w;
+    sazumi_stamp_canvas.height = sprite.h;
+    const imgData = sazumi_stamp_ctx.createImageData(sprite.w, sprite.h);
+    const dst = imgData.data;
+    for (let i = 0; i < sprite.alpha.length; i++) {
+      const a = sprite.alpha[i];
+      const p = i * 4;
+      dst[p] = rgb[0];
+      dst[p + 1] = rgb[1];
+      dst[p + 2] = rgb[2];
+      dst[p + 3] = Math.round(sazumi_clamp(a * 255, 0, 255));
+    }
+    sazumi_stamp_ctx.putImageData(imgData, 0, 0);
+    ctx.drawImage(sazumi_stamp_canvas, Math.round(x), Math.round(y));
   }
 
   function sazumi_render_probe_text(text, cssFamily, weight, italic, fontPx, x, y, tracking) {
@@ -418,9 +554,12 @@
       node.sazumi_orig_font_px = solved.fontPx;
       node.sazumi_baseline_y = Math.round(((node.sazumi_ink_top ?? node.sazumi_top) + solved.ascent) * 10) / 10;
       node.sazumi_orig_baseline_y = node.sazumi_baseline_y;
+      node.sazumi_glyph_atlas = null;
       node.sazumi_calibrated = true;
       return node;
     }
+
+    node.sazumi_glyph_atlas = sazumi_build_node_glyph_atlas(orig, node.sazumi_text);
 
     const probeWeights = Array.from(
       new Set([
@@ -446,7 +585,7 @@
             weight: probeWeights[k],
             italic: f.sazumi_italic,
             source: f.sazumi_source,
-            bonus: f.sazumi_source === "apk" ? 0.024 : 0.014
+            bonus: f.sazumi_source === "apk" ? 0.025 : 0.015
           });
         }
       } else {
@@ -457,7 +596,7 @@
           weight: f.sazumi_weight,
           italic: f.sazumi_italic,
           source: f.sazumi_source,
-          bonus: f.sazumi_source === "apk" ? 0.024 : 0.014
+          bonus: f.sazumi_source === "apk" ? 0.025 : 0.015
         });
       }
     }
@@ -470,21 +609,31 @@
         weight: probeWeights[i],
         italic: false,
         source: "system",
-        bonus: 0.008
+        bonus: 0.010
       });
     }
 
-    [300, 400, 500, 700].forEach((w) => {
-      candidates.push({
-        id: "builtin_roboto",
-        label: "Roboto",
-        css: sazumi_builtin_fonts[1].sazumi_css_family,
-        weight: w,
-        italic: false,
-        source: "builtin",
-        bonus: 0
-      });
-    });
+    const bankSpecs = [
+      { idx: 1, weights: [300, 400, 500, 600, 700] },
+      { idx: 2, weights: [400, 500, 600, 700] },
+      { idx: 3, weights: [400, 500, 600, 700] },
+      { idx: 4, weights: [400, 500, 700] }
+    ];
+    for (let b = 0; b < bankSpecs.length; b++) {
+      const bf = sazumi_builtin_fonts[bankSpecs[b].idx];
+      const ws = bankSpecs[b].weights;
+      for (let wi = 0; wi < ws.length; wi++) {
+        candidates.push({
+          id: bf.sazumi_font_id,
+          label: bf.sazumi_display_name,
+          css: bf.sazumi_css_family,
+          weight: ws[wi],
+          italic: false,
+          source: "bank",
+          bonus: 0.004
+        });
+      }
+    }
 
     const scored = [];
     for (let i = 0; i < candidates.length; i++) {
@@ -858,6 +1007,50 @@
     return total + tracking * Math.max(0, chars.length - 1);
   }
 
+  function sazumi_draw_hybrid_pixel_clone(ctx, text, anchorX, baselineY, align, atlas, fgHex, tracking) {
+    const chars = Array.from(text);
+    const items = [];
+    let totalW = 0;
+
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const nextGap = i < chars.length - 1 ? atlas.avgGap + (tracking || 0) : 0;
+      if (/\s/.test(ch)) {
+        items.push({ kind: "space", w: atlas.spaceW });
+        totalW += atlas.spaceW;
+      } else if (atlas.glyphs.has(ch)) {
+        const sp = atlas.glyphs.get(ch);
+        items.push({ kind: "stamp", sprite: sp, w: sp.w, gap: nextGap });
+        totalW += sp.w + nextGap;
+      } else {
+        const mw = ctx.measureText(ch).width;
+        items.push({ kind: "font", ch, w: mw, gap: tracking || 0 });
+        totalW += mw + (tracking || 0);
+      }
+    }
+
+    let cursor = anchorX;
+    if (align === "center") cursor = anchorX - totalW * 0.5;
+    if (align === "right") cursor = anchorX - totalW;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = fgHex;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.kind === "space") {
+        cursor += it.w;
+      } else if (it.kind === "stamp") {
+        sazumi_stamp_pixel_glyph(ctx, it.sprite, cursor, atlas.inkT, fgHex);
+        cursor += it.w + it.gap;
+      } else {
+        ctx.fillText(it.ch, cursor, baselineY);
+        cursor += it.w + it.gap;
+      }
+    }
+  }
+
   function sazumi_draw_glyphs(ctx, text, x, y, align, tracking) {
     if (!tracking || Math.abs(tracking) < 0.05) {
       ctx.textAlign = align;
@@ -977,17 +1170,38 @@
 
     if (!renderText) return;
 
+    const usePixelClone =
+      node.sazumi_clone_mode !== "font" &&
+      !node.sazumi_style_dirty &&
+      Math.abs(scaleX - 1.0) < 0.005 &&
+      oy === 0 &&
+      node.sazumi_glyph_atlas &&
+      node.sazumi_glyph_atlas.glyphs.size > 0;
+
     ctx.save();
     ctx.font = `${italicPrefix}${weight} ${fontPx}px ${fontCss}`;
     ctx.fillStyle = node.sazumi_fg_hex || "#FFFFFF";
     ctx.textBaseline = "alphabetic";
-
     const anchorY = (node.sazumi_baseline_y || inkT + fontPx * 0.72) + oy;
-    ctx.translate(anchorX, anchorY);
-    if (Math.abs(scaleX - 1.0) > 0.004) {
-      ctx.scale(scaleX, 1);
+
+    if (usePixelClone) {
+      sazumi_draw_hybrid_pixel_clone(
+        ctx,
+        renderText,
+        anchorX,
+        anchorY,
+        renderAlign,
+        node.sazumi_glyph_atlas,
+        node.sazumi_fg_hex || "#FFFFFF",
+        tracking
+      );
+    } else {
+      ctx.translate(anchorX, anchorY);
+      if (Math.abs(scaleX - 1.0) > 0.004) {
+        ctx.scale(scaleX, 1);
+      }
+      sazumi_draw_glyphs(ctx, renderText, 0, 0, renderAlign, tracking / scaleX);
     }
-    sazumi_draw_glyphs(ctx, renderText, 0, 0, renderAlign, tracking / scaleX);
     ctx.restore();
   }
 

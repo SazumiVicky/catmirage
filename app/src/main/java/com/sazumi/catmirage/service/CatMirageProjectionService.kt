@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -22,12 +23,14 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.sazumi.catmirage.CatMirageApplication
 import com.sazumi.catmirage.R
 import com.sazumi.catmirage.engine.DualInspectorFusionEngine
 import com.sazumi.catmirage.engine.ForegroundAppResolver
 import com.sazumi.catmirage.engine.TargetAppFontInspector
+import com.sazumi.catmirage.engine.VisualAppFingerprintEngine
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.state.MirageSessionStore
 import com.sazumi.catmirage.ui.MainActivity
@@ -239,15 +242,15 @@ class CatMirageProjectionService : Service() {
 
             try {
                 val now = System.currentTimeMillis()
-                val pending = pendingFrameDeferred.getAndSet(null)
+                val pending = pendingFrameDeferred.get()
                 val shouldRefreshCache =
                     now >= suppressCacheUntilMs.get() &&
-                        (cachedLatestFrame.get() == null || now - lastFrameSavedMs.get() >= 450L)
+                        (cachedLatestFrame.get() == null || now - lastFrameSavedMs.get() >= 220L)
 
                 if (pending != null || shouldRefreshCache) {
                     val bmp = convertImageToBitmap(image, screenWidth, screenHeight)
-                    if (bmp != null) {
-                        if (pending != null) {
+                    if (bmp != null && !isBlankBitmap(bmp)) {
+                        if (pending != null && pendingFrameDeferred.compareAndSet(pending, null)) {
                             val safeCopy = bmp.copy(Bitmap.Config.ARGB_8888, false)
                             pending.complete(safeCopy)
                         }
@@ -260,8 +263,8 @@ class CatMirageProjectionService : Service() {
                         } else if (!bmp.isRecycled) {
                             bmp.recycle()
                         }
-                    } else {
-                        pending?.complete(null)
+                    } else if (bmp != null && !bmp.isRecycled) {
+                        bmp.recycle()
                     }
                 }
             } finally {
@@ -277,7 +280,11 @@ class CatMirageProjectionService : Service() {
             screenDensityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader.surface,
-            null,
+            object : VirtualDisplay.Callback() {
+                override fun onPaused() {}
+                override fun onResumed() {}
+                override fun onStopped() {}
+            },
             handler
         )
     }
@@ -290,7 +297,7 @@ class CatMirageProjectionService : Service() {
                 refreshDisplayGeometry()
                 reticleController?.hideMirageLockOverlay()
                 reticleController?.setReticleVisibility(false)
-                delay(90L)
+                delay(65L)
 
                 val a11yService = CatMirageAccessibilityService.instance
                 val (a11yPkg, rawA11yNodes) = a11yService?.snapshotVisibleNodes(
@@ -298,16 +305,29 @@ class CatMirageProjectionService : Service() {
                     screenHeight
                 ) ?: ("" to emptyList())
 
-                val targetPkg = ForegroundAppResolver.resolveForegroundPackage(
-                    this@CatMirageProjectionService,
-                    a11yPkg
-                )
+                val pinnedPkg = MirageSessionStore.pinnedTargetPackage()
+                val initialPkg = if (pinnedPkg.isNotBlank()) {
+                    pinnedPkg
+                } else {
+                    ForegroundAppResolver.resolveForegroundPackage(
+                        this@CatMirageProjectionService,
+                        a11yPkg
+                    )
+                }
 
                 val (capturedBitmap, method) = acquireScreenBitmap(a11yService)
 
                 if (capturedBitmap == null) {
                     reticleController?.setReticleVisibility(true)
-                    launchProjectionConsentForFreeze()
+                    if (mediaProjection != null) {
+                        Toast.makeText(
+                            this@CatMirageProjectionService,
+                            "Protected screen (FLAG_SECURE). Use Import Screenshot in Hub.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        launchProjectionConsentForFreeze()
+                    }
                     return@launch
                 }
 
@@ -325,7 +345,7 @@ class CatMirageProjectionService : Service() {
                 val initialNodes = DualInspectorFusionEngine.buildQuickA11yNodes(
                     capturedBitmap,
                     rawA11yNodes,
-                    targetPkg
+                    initialPkg
                 )
 
                 val initialSession = MirageFrameSession(
@@ -334,8 +354,8 @@ class CatMirageProjectionService : Service() {
                     width = capturedBitmap.width,
                     height = capturedBitmap.height,
                     density = screenDensity,
-                    targetPackage = targetPkg,
-                    targetAppName = targetPkg.substringAfterLast('.'),
+                    targetPackage = initialPkg,
+                    targetAppName = initialPkg.substringAfterLast('.'),
                     captureMethod = method,
                     pngBytes = pngBytes,
                     nodes = initialNodes,
@@ -346,17 +366,28 @@ class CatMirageProjectionService : Service() {
                 MirageSessionStore.updateSession(initialSession, capturedBitmap)
                 launchMirageCanvasActivity()
 
-                val fontResult = withContext(Dispatchers.IO) {
-                    TargetAppFontInspector.inspectAppAndSystemFonts(
-                        this@CatMirageProjectionService,
-                        targetPkg
-                    )
-                }
                 val fusedNodes = DualInspectorFusionEngine.inspect(
                     capturedBitmap,
                     rawA11yNodes,
-                    targetPkg
+                    initialPkg
                 )
+
+                val resolvedPkg = if (initialPkg != "android.system" && initialPkg.isNotBlank()) {
+                    initialPkg
+                } else {
+                    VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(
+                        this@CatMirageProjectionService,
+                        fusedNodes
+                    ) ?: "android.system"
+                }
+
+                val fontResult = withContext(Dispatchers.IO) {
+                    TargetAppFontInspector.inspectAppAndSystemFonts(
+                        this@CatMirageProjectionService,
+                        resolvedPkg
+                    )
+                }
+
                 MirageSessionStore.updateSessionInspection(
                     sessionId = sessionId,
                     nodes = fusedNodes,
@@ -376,11 +407,13 @@ class CatMirageProjectionService : Service() {
         if (mediaProjection != null && imageReader != null) {
             val deferred = CompletableDeferred<Bitmap?>()
             pendingFrameDeferred.set(deferred)
-            val fresh = withTimeoutOrNull(450L) { deferred.await() }
+            reticleController?.pulseCompositorNudge()
+            val fresh = withTimeoutOrNull(650L) { deferred.await() }
             pendingFrameDeferred.compareAndSet(deferred, null)
-            if (fresh != null) {
+            if (fresh != null && !isBlankBitmap(fresh)) {
                 return fresh to "media_projection"
             }
+            fresh?.recycle()
         }
 
         if (a11yService != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -389,20 +422,43 @@ class CatMirageProjectionService : Service() {
                 a11yDeferred.complete(bmp)
             }
             val shot = withTimeoutOrNull(1800L) { a11yDeferred.await() }
-            if (shot != null) {
+            if (shot != null && !isBlankBitmap(shot)) {
                 return shot to "accessibility_api30"
             }
+            shot?.recycle()
         }
 
         if (mediaProjection != null) {
-            val ageMs = System.currentTimeMillis() - lastFrameSavedMs.get()
             val cached = cachedLatestFrame.get()
-            if (cached != null && !cached.isRecycled && ageMs in 0..4500L) {
-                return cached.copy(Bitmap.Config.ARGB_8888, false) to "media_projection_recent"
+            if (cached != null && !cached.isRecycled && !isBlankBitmap(cached)) {
+                return cached.copy(Bitmap.Config.ARGB_8888, false) to "media_projection_cached"
             }
         }
 
         return null to "none"
+    }
+
+    private fun isBlankBitmap(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 8 || h < 8) return true
+        val stepX = (w / 6).coerceAtLeast(1)
+        val stepY = (h / 8).coerceAtLeast(1)
+        var nonBlack = 0
+        var y = stepY
+        while (y < h) {
+            var x = stepX
+            while (x < w) {
+                val px = bitmap.getPixel(x, y)
+                if (Color.alpha(px) > 10 && (Color.red(px) > 4 || Color.green(px) > 4 || Color.blue(px) > 4)) {
+                    nonBlack++
+                    if (nonBlack >= 3) return false
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        return true
     }
 
     private fun convertImageToBitmap(image: Image, targetW: Int, targetH: Int): Bitmap? {

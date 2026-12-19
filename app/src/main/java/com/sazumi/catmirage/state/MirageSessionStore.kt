@@ -25,6 +25,8 @@ object MirageSessionStore {
     private val projectionActiveRef = AtomicBoolean(false)
     private val floatingPillVisibleRef = AtomicBoolean(false)
     private val mirageLockedRef = AtomicBoolean(false)
+    private val pinnedAppPkgRef = AtomicReference<String>("")
+    private val pinnedAppNameRef = AtomicReference<String>("Auto Detect")
     private val captureCounter = AtomicInteger(0)
     private val listeners = CopyOnWriteArraySet<Listener>()
 
@@ -51,6 +53,16 @@ object MirageSessionStore {
     fun isFloatingPillVisible(): Boolean = floatingPillVisibleRef.get()
 
     fun isMirageLocked(): Boolean = mirageLockedRef.get()
+
+    fun pinnedTargetPackage(): String = pinnedAppPkgRef.get()
+
+    fun pinnedTargetAppName(): String = pinnedAppNameRef.get()
+
+    fun setPinnedTargetApp(pkg: String, appName: String) {
+        pinnedAppPkgRef.set(pkg)
+        pinnedAppNameRef.set(appName.ifBlank { "Auto Detect" })
+        notifyRuntime()
+    }
 
     fun captureCount(): Int = captureCounter.get()
 

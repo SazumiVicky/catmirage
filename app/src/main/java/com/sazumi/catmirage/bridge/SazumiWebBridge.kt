@@ -27,7 +27,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.sazumi.catmirage.BuildConfig
 import com.sazumi.catmirage.engine.DualInspectorFusionEngine
-import com.sazumi.catmirage.engine.ForegroundAppResolver
 import com.sazumi.catmirage.engine.PixelStyleSampler
 import com.sazumi.catmirage.engine.TargetAppFontInspector
 import com.sazumi.catmirage.model.MirageFrameSession
@@ -54,6 +53,7 @@ class SazumiWebBridge(
     private val mode: String,
     private val onRequestProjection: (Boolean) -> Unit,
     private val onRequestNotifications: () -> Unit,
+    private val onRequestImportImage: () -> Unit,
     private val onCloseCanvas: () -> Unit
 ) {
 
@@ -64,7 +64,6 @@ class SazumiWebBridge(
     fun sazumi_get_status(): String {
         val overlayGranted = Settings.canDrawOverlays(activity)
         val a11yGranted = CatMirageAccessibilityService.isConnected()
-        val usageGranted = ForegroundAppResolver.hasUsageAccess(activity)
         val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 activity,
@@ -79,7 +78,8 @@ class SazumiWebBridge(
             put("sazumi_mode", mode)
             put("sazumi_overlay_granted", overlayGranted)
             put("sazumi_a11y_granted", a11yGranted)
-            put("sazumi_usage_granted", usageGranted)
+            put("sazumi_pinned_pkg", MirageSessionStore.pinnedTargetPackage())
+            put("sazumi_pinned_app_name", MirageSessionStore.pinnedTargetAppName())
             put("sazumi_notif_granted", notifGranted)
             put("sazumi_service_armed", MirageSessionStore.isServiceArmed())
             put("sazumi_projection_active", MirageSessionStore.isProjectionActive())
@@ -146,16 +146,14 @@ class SazumiWebBridge(
     }
 
     @JavascriptInterface
-    fun sazumi_request_usage_access() {
+    fun sazumi_set_pinned_app(pkg: String, appName: String) {
+        MirageSessionStore.setPinnedTargetApp(pkg, appName)
+    }
+
+    @JavascriptInterface
+    fun sazumi_import_image() {
         activity.runOnUiThread {
-            try {
-                val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                    data = Uri.parse("package:${activity.packageName}")
-                }
-                activity.startActivity(intent)
-            } catch (_: Exception) {
-                activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
+            onRequestImportImage()
         }
     }
 

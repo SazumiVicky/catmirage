@@ -1,0 +1,112 @@
+@font-face {
+  font-family: "SazumiMatchRoboto";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("./sazumi_roboto_latin_300.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchRoboto";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_roboto_latin_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchRoboto";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_roboto_latin_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchRoboto";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_roboto_latin_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchRoboto";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_roboto_latin_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchInter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_inter_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchInter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_inter_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchInter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_inter_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchInter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_inter_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJakarta";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_jakarta_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJakarta";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_jakarta_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJakarta";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_jakarta_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJakarta";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_jakarta_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchDMSans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_dmsans_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchDMSans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_dmsans_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchDMSans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_dmsans_700.woff2") format("woff2");
+}

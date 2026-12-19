@@ -4,7 +4,8 @@
     sazumi_status: {
       sazumi_overlay_granted: false,
       sazumi_a11y_granted: false,
-      sazumi_usage_granted: false,
+      sazumi_pinned_pkg: "",
+      sazumi_pinned_app_name: "Auto Detect",
       sazumi_notif_granted: false,
       sazumi_service_armed: false,
       sazumi_projection_active: false,
@@ -13,7 +14,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.3.0"
+      sazumi_version: "1.4.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -74,7 +75,12 @@
       "sazumi_metric_captures",
       "sazumi_metric_api",
       "sazumi_perm_overlay_btn",
-      "sazumi_perm_usage_btn",
+      "sazumi_perm_target_btn",
+      "sazumi_pinned_app_sub",
+      "sazumi_hub_app_picker_anchor",
+      "sazumi_hub_app_picker_close",
+      "sazumi_hub_app_search",
+      "sazumi_hub_app_list",
       "sazumi_perm_a11y_btn",
       "sazumi_perm_projection_btn",
       "sazumi_perm_notif_btn",
@@ -88,6 +94,7 @@
       "sazumi_modal_credit_btn",
       "sazumi_btn_arm_primary",
       "sazumi_arm_label",
+      "sazumi_btn_import_img",
       "sazumi_btn_sandbox",
       "sazumi_btn_toggle_pill",
       "sazumi_pill_toggle_label",
@@ -127,6 +134,7 @@
       "sazumi_panel_type",
       "sazumi_panel_inpaint",
       "sazumi_panel_position",
+      "sazumi_clone_mode_group",
       "sazumi_font_chips",
       "sazumi_slider_size",
       "sazumi_val_size",
@@ -211,7 +219,11 @@
     sazumi_el.btn_open_last.classList.toggle("sazumi_hidden", !st.sazumi_has_session);
 
     sazumi_update_perm_row("overlay", st.sazumi_overlay_granted, sazumi_el.perm_overlay_btn, "Active", "Grant");
-    sazumi_update_perm_row("usage", st.sazumi_usage_granted, sazumi_el.perm_usage_btn, "Active", "Grant");
+    const pinnedName = st.sazumi_pinned_app_name || "Auto Detect";
+    sazumi_el.perm_target_btn.textContent = st.sazumi_pinned_pkg ? pinnedName.slice(0, 10) : "Auto";
+    sazumi_el.pinned_app_sub.textContent = st.sazumi_pinned_pkg
+      ? `Pinned: ${pinnedName} · zero restricted settings`
+      : "Auto OCR Fingerprint · zero restricted settings";
     sazumi_update_perm_row("a11y", st.sazumi_a11y_granted, sazumi_el.perm_a11y_btn, "Connected", "Guide");
     sazumi_update_perm_row("projection", st.sazumi_projection_active, sazumi_el.perm_projection_btn, "Streaming", "Arm");
     sazumi_update_perm_row("notif", st.sazumi_notif_granted, sazumi_el.perm_notif_btn, "Allowed", "Allow");
@@ -277,6 +289,8 @@
       sazumi_orig_align: style.sazumi_align || "left",
       sazumi_inpaint_mode: "auto",
       sazumi_diff_mode: "smart",
+      sazumi_clone_mode: "hybrid",
+      sazumi_glyph_atlas: null,
       sazumi_style_dirty: false,
       sazumi_bleed: 2,
       sazumi_grain: 0,
@@ -576,8 +590,9 @@
   function sazumi_sync_editor_controls(node) {
     const srcLabel = String(node.sazumi_font_source || "system").toUpperCase();
     const appTitle = (sazumi_freeze_state.sazumi_session && sazumi_freeze_state.sazumi_session.sazumi_app_name) || "System";
+    const cloneTag = node.sazumi_glyph_atlas && node.sazumi_clone_mode !== "font" && !node.sazumi_style_dirty ? " · PIXEL CLONE" : "";
     sazumi_el.detected_font_name.textContent = `${appTitle} · ${node.sazumi_font_label || "System UI"}`;
-    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% MATCH · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX · ${sazumi_normalize_hex(node.sazumi_fg_hex)}`;
+    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% MATCH · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX · ${sazumi_normalize_hex(node.sazumi_fg_hex)}${cloneTag}`;
     sazumi_render_font_chips(node);
 
     sazumi_el.slider_size.value = String(node.sazumi_font_px);
@@ -616,6 +631,9 @@
     sazumi_el.diff_mode_group.querySelectorAll("[data-sazumi-diff]").forEach((btn) => {
       btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiDiff === (node.sazumi_diff_mode || "smart"));
     });
+    sazumi_el.clone_mode_group.querySelectorAll("[data-sazumi-clone]").forEach((btn) => {
+      btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiClone === (node.sazumi_clone_mode || "hybrid"));
+    });
     const fgNorm = sazumi_normalize_hex(node.sazumi_fg_hex);
     sazumi_el.fg_auto_swatch.classList.toggle(
       "sazumi_swatch_selected",
@@ -651,6 +669,80 @@
     sazumi_freeze_state.sazumi_selected_id = null;
     sazumi_pan_canvas_for_node(null);
     sazumi_render_reticles();
+  }
+
+  function sazumi_open_hub_target_picker() {
+    if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_list_apps) {
+      try {
+        sazumi_freeze_state.sazumi_installed_apps = JSON.parse(window.sazumi_bridge.sazumi_list_apps());
+      } catch (_e) {
+        sazumi_freeze_state.sazumi_installed_apps = [];
+      }
+    } else {
+      sazumi_freeze_state.sazumi_installed_apps = [
+        { sazumi_app_name: "DANA", sazumi_package: "id.dana" },
+        { sazumi_app_name: "Phantom", sazumi_package: "app.phantom" },
+        { sazumi_app_name: "Revolut", sazumi_package: "com.revolut.revolut" },
+        { sazumi_app_name: "WhatsApp", sazumi_package: "com.whatsapp" }
+      ];
+    }
+    sazumi_el.hub_app_search.value = "";
+    sazumi_render_hub_target_list("");
+    sazumi_el.hub_app_picker_anchor.classList.remove("sazumi_sheet_dismissed");
+  }
+
+  function sazumi_render_hub_target_list(query) {
+    const host = sazumi_el.hub_app_list;
+    host.innerHTML = "";
+    const q = (query || "").trim().toLowerCase();
+    const frag = document.createDocumentFragment();
+
+    if (!q || "auto detect".includes(q)) {
+      const autoBtn = document.createElement("button");
+      autoBtn.type = "button";
+      autoBtn.className = "sazumi_export_row";
+      autoBtn.innerHTML = `<i class="ph-thin ph-sparkle"></i><div class="sazumi_export_copy"><span class="sazumi_export_title">Auto Detect via OCR</span><span class="sazumi_export_sub">Identify open app automatically from screen text</span></div><i class="ph-thin ph-caret-right sazumi_row_arrow"></i>`;
+      autoBtn.addEventListener("click", () => {
+        sazumi_haptic("confirm");
+        if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_set_pinned_app) {
+          window.sazumi_bridge.sazumi_set_pinned_app("", "Auto Detect");
+        }
+        sazumi_freeze_state.sazumi_status.sazumi_pinned_pkg = "";
+        sazumi_freeze_state.sazumi_status.sazumi_pinned_app_name = "Auto Detect";
+        sazumi_render_hub();
+        sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+        sazumi_show_toast("Target app: Auto OCR");
+      });
+      frag.appendChild(autoBtn);
+    }
+
+    const list = sazumi_freeze_state.sazumi_installed_apps.filter(
+      (a) =>
+        !q ||
+        a.sazumi_app_name.toLowerCase().includes(q) ||
+        a.sazumi_package.toLowerCase().includes(q)
+    );
+    list.slice(0, 80).forEach((app) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sazumi_export_row";
+      btn.innerHTML = `<i class="ph-thin ph-text-aa"></i><div class="sazumi_export_copy"><span class="sazumi_export_title"></span><span class="sazumi_export_sub"></span></div><i class="ph-thin ph-caret-right sazumi_row_arrow"></i>`;
+      btn.querySelector(".sazumi_export_title").textContent = app.sazumi_app_name;
+      btn.querySelector(".sazumi_export_sub").textContent = app.sazumi_package;
+      btn.addEventListener("click", () => {
+        sazumi_haptic("confirm");
+        if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_set_pinned_app) {
+          window.sazumi_bridge.sazumi_set_pinned_app(app.sazumi_package, app.sazumi_app_name);
+        }
+        sazumi_freeze_state.sazumi_status.sazumi_pinned_pkg = app.sazumi_package;
+        sazumi_freeze_state.sazumi_status.sazumi_pinned_app_name = app.sazumi_app_name;
+        sazumi_render_hub();
+        sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+        sazumi_show_toast(`Pinned ${app.sazumi_app_name} APK fonts`);
+      });
+      frag.appendChild(btn);
+    });
+    host.appendChild(frag);
   }
 
   function sazumi_open_app_font_picker() {
@@ -875,13 +967,26 @@
       }
     });
 
-    sazumi_el.perm_usage_btn.addEventListener("click", () => {
+    sazumi_el.perm_target_btn.addEventListener("click", () => {
       sazumi_haptic("light");
-      if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_request_usage_access) {
-        window.sazumi_bridge.sazumi_request_usage_access();
+      sazumi_open_hub_target_picker();
+    });
+
+    sazumi_el.hub_app_picker_close.addEventListener("click", () => {
+      sazumi_el.hub_app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+    });
+
+    sazumi_el.hub_app_search.addEventListener("input", (ev) => {
+      sazumi_render_hub_target_list(ev.target.value);
+    });
+
+    sazumi_el.btn_import_img.addEventListener("click", () => {
+      sazumi_haptic("confirm");
+      if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_import_image) {
+        window.sazumi_bridge.sazumi_import_image();
       } else {
-        sazumi_freeze_state.sazumi_status.sazumi_usage_granted = true;
-        sazumi_render_hub();
+        sazumi_apply_mode("canvas");
+        sazumi_merge_incoming_session(sazumi_build_desktop_preview_session());
       }
     });
 
@@ -1320,6 +1425,19 @@
       });
     });
 
+    sazumi_el.clone_mode_group.querySelectorAll("[data-sazumi-clone]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sazumi_haptic("light");
+        const cm = btn.dataset.sazumiClone;
+        sazumi_mutate_selected((n) => {
+          n.sazumi_clone_mode = cm;
+          if (cm === "hybrid") n.sazumi_style_dirty = false;
+        }, true);
+        const node = sazumi_get_selected_node();
+        if (node) sazumi_sync_editor_controls(node);
+      });
+    });
+
     sazumi_el.slider_bleed.addEventListener("input", (ev) => {
       const v = Number(ev.target.value);
       sazumi_el.val_bleed.textContent = `${v}px`;
@@ -1390,6 +1508,7 @@
     node.sazumi_grain = 0;
     node.sazumi_inpaint_mode = "auto";
     node.sazumi_diff_mode = "smart";
+    node.sazumi_clone_mode = "hybrid";
     node.sazumi_style_dirty = false;
     node.sazumi_edited = false;
   }

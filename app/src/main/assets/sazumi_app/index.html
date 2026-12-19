@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#060608" />
   <title>CAT. — CatMirage</title>
   <link rel="stylesheet" href="../sazumi_fonts/sazumi_roboto.css" />
+  <link rel="stylesheet" href="../sazumi_fonts/sazumi_canvas_fonts.css" />
   <link rel="stylesheet" href="../sazumi_icons/sazumi_phosphor_thin.css" />
   <link rel="stylesheet" href="../sazumi_icons/sazumi_phosphor_regular.css" />
   <link rel="stylesheet" href="./sazumi_spatial.css" />
@@ -70,15 +71,15 @@
           <button id="sazumi_perm_projection_btn" class="sazumi_hairline_action" type="button">Arm</button>
         </div>
 
-        <div class="sazumi_ledger_row" data-sazumi-perm="usage">
+        <div class="sazumi_ledger_row sazumi_perm_ok" data-sazumi-perm="target_app">
           <div class="sazumi_ledger_left">
             <i class="ph-thin ph-app-window sazumi_ledger_icon"></i>
             <div class="sazumi_ledger_text">
-              <span class="sazumi_ledger_title">Active App Font Detection</span>
-              <span class="sazumi_ledger_sub">Auto-reads open APK fonts · no restricted block</span>
+              <span class="sazumi_ledger_title">Target App Font Profile</span>
+              <span id="sazumi_pinned_app_sub" class="sazumi_ledger_sub">Auto OCR Fingerprint · zero restricted settings</span>
             </div>
           </div>
-          <button id="sazumi_perm_usage_btn" class="sazumi_hairline_action" type="button">Grant</button>
+          <button id="sazumi_perm_target_btn" class="sazumi_hairline_action sazumi_action_active" type="button">Auto</button>
         </div>
 
         <div class="sazumi_ledger_row" data-sazumi-perm="a11y">
@@ -127,9 +128,14 @@
         </div>
         <div class="sazumi_dock_divider"></div>
         <div class="sazumi_dock_secondary_row">
+          <button id="sazumi_btn_import_img" class="sazumi_flat_tool_btn" type="button">
+            <i class="ph-thin ph-image"></i>
+            <span>Import Shot</span>
+          </button>
+          <div class="sazumi_v_divider"></div>
           <button id="sazumi_btn_sandbox" class="sazumi_flat_tool_btn" type="button">
             <i class="ph-thin ph-sparkle"></i>
-            <span>Sandbox Freeze</span>
+            <span>Sandbox</span>
           </button>
           <div class="sazumi_v_divider"></div>
           <button id="sazumi_btn_toggle_pill" class="sazumi_flat_tool_btn" type="button">
@@ -139,7 +145,7 @@
           <div class="sazumi_v_divider"></div>
           <button id="sazumi_btn_instant_freeze" class="sazumi_flat_tool_btn" type="button">
             <i class="ph-thin ph-snowflake"></i>
-            <span>Freeze Now</span>
+            <span>Freeze</span>
           </button>
         </div>
       </div>
@@ -183,6 +189,26 @@
             <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
           </button>
         </div>
+      </div>
+    </div>
+
+    <div id="sazumi_hub_app_picker_anchor" class="sazumi_sheet_anchor sazumi_sheet_dismissed">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_app_picker_sheet">
+        <div class="sazumi_sheet_handle"></div>
+        <div class="sazumi_sheet_topbar">
+          <div class="sazumi_node_meta_group">
+            <span class="sazumi_meta_tag">TARGET APP PROFILE</span>
+            <span class="sazumi_meta_dot"></span>
+            <span class="sazumi_meta_tag">ZERO RESTRICTIONS</span>
+          </div>
+          <button id="sazumi_hub_app_picker_close" class="sazumi_icon_close" type="button" aria-label="Close">
+            <i class="ph-thin ph-x"></i>
+          </button>
+        </div>
+        <div class="sazumi_input_zone sazumi_search_zone">
+          <input id="sazumi_hub_app_search" class="sazumi_search_input" type="text" placeholder="Search app to load its APK fonts..." autocomplete="off" />
+        </div>
+        <div id="sazumi_hub_app_list" class="sazumi_app_list_scroll"></div>
       </div>
     </div>
 
@@ -309,6 +335,14 @@
         </div>
 
         <div id="sazumi_panel_type" class="sazumi_tab_panel">
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Engine</span>
+            <div class="sazumi_seg_row" id="sazumi_clone_mode_group">
+              <button class="sazumi_seg_item" data-sazumi-clone="hybrid" type="button">Pixel Clone</button>
+              <button class="sazumi_seg_item" data-sazumi-clone="font" type="button">Real Font</button>
+            </div>
+          </div>
+
           <div class="sazumi_control_row">
             <span class="sazumi_ctrl_label">Font</span>
             <div class="sazumi_seg_row sazumi_seg_scroll" id="sazumi_font_chips"></div>

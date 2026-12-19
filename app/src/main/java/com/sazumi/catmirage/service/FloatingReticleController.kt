@@ -39,6 +39,7 @@ class FloatingReticleController(
     private var reticleView: SazumiCatPillView? = null
     private var reticleParams: WindowManager.LayoutParams? = null
     private var lockOverlayView: ImageView? = null
+    private var nudgeView: View? = null
 
     fun showReticle(): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
@@ -89,6 +90,42 @@ class FloatingReticleController(
         }
     }
 
+    fun pulseCompositorNudge() {
+        mainHandler.post {
+            if (!Settings.canDrawOverlays(context)) return@post
+            try {
+                if (nudgeView == null) {
+                    val v = View(context).apply {
+                        setBackgroundColor(Color.argb(1, 0, 0, 0))
+                    }
+                    val p = WindowManager.LayoutParams(
+                        1,
+                        1,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        PixelFormat.TRANSLUCENT
+                    ).apply {
+                        gravity = Gravity.TOP or Gravity.START
+                        x = 0
+                        y = 0
+                    }
+                    windowManager.addView(v, p)
+                    nudgeView = v
+                } else {
+                    val v = nudgeView!!
+                    v.setBackgroundColor(
+                        if (v.tag == true) Color.argb(1, 0, 0, 0) else Color.argb(2, 1, 1, 1)
+                    )
+                    v.tag = (v.tag != true)
+                    v.invalidate()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun hideReticle() {
         mainHandler.post {
             reticleView?.let { view ->
@@ -97,8 +134,15 @@ class FloatingReticleController(
                 } catch (_: Exception) {
                 }
             }
+            nudgeView?.let { view ->
+                try {
+                    windowManager.removeViewImmediate(view)
+                } catch (_: Exception) {
+                }
+            }
             reticleView = null
             reticleParams = null
+            nudgeView = null
         }
     }
 
