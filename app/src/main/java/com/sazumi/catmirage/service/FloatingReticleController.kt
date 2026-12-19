@@ -8,10 +8,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -35,7 +36,7 @@ class FloatingReticleController(
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var reticleView: SazumiReticlePillView? = null
+    private var reticleView: SazumiCatPillView? = null
     private var reticleParams: WindowManager.LayoutParams? = null
     private var lockOverlayView: ImageView? = null
 
@@ -47,20 +48,21 @@ class FloatingReticleController(
         }
 
         val density = context.resources.displayMetrics.density
-        val sizePx = (56f * density).toInt()
+        val pillW = (66f * density).toInt()
+        val pillH = (36f * density).toInt()
         val displayW = screenWidthPx()
         val displayH = screenHeightPx()
 
         val params = WindowManager.LayoutParams(
-            sizePx,
-            sizePx,
+            pillW,
+            pillH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = displayW - sizePx - (14f * density).toInt()
+            x = displayW - pillW - (12f * density).toInt()
             y = (displayH * 0.42f).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
@@ -68,8 +70,8 @@ class FloatingReticleController(
             }
         }
 
-        val view = SazumiReticlePillView(context)
-        attachDragAndTapHandler(view, params, sizePx, density)
+        val view = SazumiCatPillView(context)
+        attachDragAndTapHandler(view, params, pillW, pillH, density)
 
         try {
             windowManager.addView(view, params)
@@ -175,9 +177,10 @@ class FloatingReticleController(
 
     @SuppressLint("ClickableViewAccessibility")
     private fun attachDragAndTapHandler(
-        view: SazumiReticlePillView,
+        view: SazumiCatPillView,
         params: WindowManager.LayoutParams,
-        sizePx: Int,
+        pillW: Int,
+        pillH: Int,
         density: Float
     ) {
         var initialX = 0
@@ -187,7 +190,7 @@ class FloatingReticleController(
         var moved = false
         var longPressed = false
         val slopPx = 10f * density
-        val marginPx = (12f * density).toInt()
+        val marginPx = (10f * density).toInt()
 
         val longPressRunnable = Runnable {
             if (!moved) {
@@ -218,8 +221,8 @@ class FloatingReticleController(
                         mainHandler.removeCallbacks(longPressRunnable)
                     }
                     if (moved) {
-                        val maxX = (screenWidthPx() - sizePx).coerceAtLeast(0)
-                        val maxY = (screenHeightPx() - sizePx).coerceAtLeast(0)
+                        val maxX = (screenWidthPx() - pillW).coerceAtLeast(0)
+                        val maxY = (screenHeightPx() - pillH).coerceAtLeast(0)
                         params.x = (initialX + dx.toInt()).coerceIn(0, maxX)
                         params.y = (initialY + dy.toInt()).coerceIn(0, maxY)
                         try {
@@ -234,10 +237,10 @@ class FloatingReticleController(
                     view.setPressedState(false)
                     if (moved) {
                         val width = screenWidthPx()
-                        val targetX = if (params.x + sizePx / 2 < width / 2) {
+                        val targetX = if (params.x + pillW / 2 < width / 2) {
                             marginPx
                         } else {
-                            (width - sizePx - marginPx).coerceAtLeast(marginPx)
+                            (width - pillW - marginPx).coerceAtLeast(marginPx)
                         }
                         snapHorizontal(view, params, params.x, targetX)
                     } else if (!longPressed && event.actionMasked == MotionEvent.ACTION_UP) {
@@ -287,8 +290,9 @@ class FloatingReticleController(
         }
     }
 
-    private class SazumiReticlePillView(context: Context) : View(context) {
+    private class SazumiCatPillView(context: Context) : View(context) {
 
+        private val density = context.resources.displayMetrics.density
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = Color.argb(214, 20, 20, 23)
@@ -298,28 +302,27 @@ class FloatingReticleController(
         }
         private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = context.resources.displayMetrics.density * 1.15f
+            strokeWidth = density * 1.1f
         }
-        private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.argb(245, 246, 247, 252)
-            strokeWidth = context.resources.displayMetrics.density * 1.65f
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(245, 246, 250)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            textSize = 13.5f * density
+            letterSpacing = 0.04f
         }
-        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val squarePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = Color.WHITE
         }
         private val boundsRect = RectF()
-        private val catPath = Path()
+        private val textBounds = Rect()
         private var pressed = false
 
         fun setPressedState(isPressed: Boolean) {
             pressed = isPressed
             animate()
-                .scaleX(if (isPressed) 0.91f else 1f)
-                .scaleY(if (isPressed) 0.91f else 1f)
+                .scaleX(if (isPressed) 0.92f else 1f)
+                .scaleY(if (isPressed) 0.92f else 1f)
                 .setDuration(110L)
                 .start()
             invalidate()
@@ -331,48 +334,47 @@ class FloatingReticleController(
             boundsRect.set(inset, inset, w - inset, h - inset)
             highlightPaint.shader = LinearGradient(
                 0f, 0f, 0f, h * 0.45f,
-                Color.argb(28, 255, 255, 255),
+                Color.argb(26, 255, 255, 255),
                 Color.argb(0, 255, 255, 255),
                 Shader.TileMode.CLAMP
             )
             rimPaint.shader = LinearGradient(
                 0f, 0f, 0f, h * 0.88f,
                 intArrayOf(
-                    Color.argb(105, 255, 255, 255),
+                    Color.argb(110, 255, 255, 255),
                     Color.argb(42, 255, 255, 255),
                     Color.argb(0, 255, 255, 255)
                 ),
                 floatArrayOf(0f, 0.22f, 1f),
                 Shader.TileMode.CLAMP
             )
-
-            val cx = w * 0.5f
-            val cy = h * 0.53f
-            val r = w * 0.21f
-            catPath.reset()
-            catPath.moveTo(cx - r * 0.94f, cy - r * 0.16f)
-            catPath.lineTo(cx - r * 0.74f, cy - r * 1.12f)
-            catPath.lineTo(cx - r * 0.18f, cy - r * 0.62f)
-            catPath.quadTo(cx, cy - r * 0.72f, cx + r * 0.18f, cy - r * 0.62f)
-            catPath.lineTo(cx + r * 0.74f, cy - r * 1.12f)
-            catPath.lineTo(cx + r * 0.94f, cy - r * 0.16f)
-            catPath.arcTo(
-                RectF(cx - r, cy - r * 0.86f, cx + r, cy + r * 1.06f),
-                -10f,
-                200f,
-                false
-            )
-            catPath.close()
         }
 
         override fun onDraw(canvas: Canvas) {
-            val radius = width * 0.5f
-            bgPaint.color = if (pressed) Color.argb(235, 34, 34, 42) else Color.argb(206, 20, 20, 23)
+            val radius = height * 0.5f
+            bgPaint.color = if (pressed) Color.argb(236, 32, 32, 38) else Color.argb(208, 20, 20, 23)
             canvas.drawRoundRect(boundsRect, radius, radius, bgPaint)
             canvas.drawRoundRect(boundsRect, radius, radius, highlightPaint)
             canvas.drawRoundRect(boundsRect, radius, radius, rimPaint)
-            canvas.drawPath(catPath, glyphPaint)
-            canvas.drawCircle(width * 0.5f, height * 0.56f, width * 0.048f, dotPaint)
+
+            val label = "CAT"
+            textPaint.getTextBounds(label, 0, label.length, textBounds)
+            val textW = textPaint.measureText(label)
+            val dotSize = 3.6f * density
+            val gap = 1.6f * density
+            val totalW = textW + gap + dotSize
+            val startX = (width - totalW) * 0.5f
+            val baselineY = (height + textBounds.height()) * 0.5f - textBounds.bottom * 0.35f
+
+            canvas.drawText(label, startX, baselineY, textPaint)
+            val dotLeft = startX + textW + gap
+            canvas.drawRect(
+                dotLeft,
+                baselineY - dotSize,
+                dotLeft + dotSize,
+                baselineY,
+                squarePaint
+            )
         }
     }
 }

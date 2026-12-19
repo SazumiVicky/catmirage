@@ -12,6 +12,7 @@ object SazumiAssetServer {
         return WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
             .addPathHandler("/sazumi_capture/", CapturePathHandler())
+            .addPathHandler("/sazumi_live_fonts/", LiveFontPathHandler())
             .build()
     }
 
@@ -34,6 +35,27 @@ object SazumiAssetServer {
                 )
             }
             return null
+        }
+    }
+
+    private class LiveFontPathHandler : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse? {
+            val clean = path.substringBefore('?')
+            val id = clean.substringBeforeLast('.')
+            val asset = MirageSessionStore.getExtractedFont(id) ?: return null
+            val mime = if (asset.extension == "otf") "font/otf" else "font/ttf"
+            val headers = mapOf(
+                "Cache-Control" to "no-store, no-cache, must-revalidate",
+                "Access-Control-Allow-Origin" to "*"
+            )
+            return WebResourceResponse(
+                mime,
+                null,
+                200,
+                "OK",
+                headers,
+                ByteArrayInputStream(asset.bytes)
+            )
         }
     }
 }

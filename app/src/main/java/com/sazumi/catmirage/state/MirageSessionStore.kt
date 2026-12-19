@@ -1,8 +1,10 @@
 package com.sazumi.catmirage.state
 
 import android.graphics.Bitmap
+import com.sazumi.catmirage.model.ExtractedFontAsset
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.model.MirageNode
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,6 +20,7 @@ object MirageSessionStore {
     private val sessionRef = AtomicReference<MirageFrameSession?>(null)
     private val rawBitmapRef = AtomicReference<Bitmap?>(null)
     private val mirageLockBitmapRef = AtomicReference<Bitmap?>(null)
+    private val fontBytesMap = ConcurrentHashMap<String, ExtractedFontAsset>()
     private val serviceArmedRef = AtomicBoolean(false)
     private val projectionActiveRef = AtomicBoolean(false)
     private val floatingPillVisibleRef = AtomicBoolean(false)
@@ -39,6 +42,8 @@ object MirageSessionStore {
 
     fun currentMirageLockBitmap(): Bitmap? = mirageLockBitmapRef.get()
 
+    fun getExtractedFont(id: String): ExtractedFontAsset? = fontBytesMap[id]
+
     fun isServiceArmed(): Boolean = serviceArmedRef.get()
 
     fun isProjectionActive(): Boolean = projectionActiveRef.get()
@@ -50,6 +55,7 @@ object MirageSessionStore {
     fun captureCount(): Int = captureCounter.get()
 
     fun updateSession(session: MirageFrameSession, bitmap: Bitmap) {
+        storeFontAssets(session.extractedFonts)
         rawBitmapRef.set(bitmap)
         sessionRef.set(session)
         captureCounter.incrementAndGet()
@@ -57,12 +63,42 @@ object MirageSessionStore {
         notifyRuntime()
     }
 
-    fun updateSessionNodes(sessionId: String, nodes: List<MirageNode>, ready: Boolean) {
+    fun updateSessionInspection(
+        sessionId: String,
+        nodes: List<MirageNode>,
+        targetAppName: String,
+        extractedFonts: List<ExtractedFontAsset>,
+        ready: Boolean
+    ) {
         val current = sessionRef.get() ?: return
         if (current.sessionId != sessionId) return
-        val updated = current.copy(nodes = nodes, inspectionReady = ready)
+        storeFontAssets(extractedFonts)
+        val updated = current.copy(
+            nodes = nodes,
+            targetAppName = targetAppName,
+            extractedFonts = extractedFonts,
+            inspectionReady = ready
+        )
         sessionRef.set(updated)
         notifySession(updated)
+    }
+
+    fun updateSessionFonts(
+        targetPackage: String,
+        targetAppName: String,
+        extractedFonts: List<ExtractedFontAsset>
+    ): MirageFrameSession? {
+        val current = sessionRef.get() ?: return null
+        storeFontAssets(extractedFonts)
+        val updated = current.copy(
+            targetPackage = targetPackage,
+            targetAppName = targetAppName,
+            extractedFonts = extractedFonts,
+            timestampMs = System.currentTimeMillis()
+        )
+        sessionRef.set(updated)
+        notifySession(updated)
+        return updated
     }
 
     fun setMirageLockBitmap(bitmap: Bitmap?) {
@@ -87,8 +123,16 @@ object MirageSessionStore {
     fun clearSession() {
         sessionRef.set(null)
         rawBitmapRef.set(null)
+        fontBytesMap.clear()
         notifySession(null)
         notifyRuntime()
+    }
+
+    private fun storeFontAssets(fonts: List<ExtractedFontAsset>) {
+        fontBytesMap.clear()
+        for (font in fonts) {
+            fontBytesMap[font.id] = font
+        }
     }
 
     private fun notifySession(session: MirageFrameSession?) {

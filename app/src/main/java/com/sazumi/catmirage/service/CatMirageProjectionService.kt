@@ -26,6 +26,7 @@ import androidx.core.app.NotificationCompat
 import com.sazumi.catmirage.CatMirageApplication
 import com.sazumi.catmirage.R
 import com.sazumi.catmirage.engine.DualInspectorFusionEngine
+import com.sazumi.catmirage.engine.TargetAppFontInspector
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.state.MirageSessionStore
 import com.sazumi.catmirage.ui.MainActivity
@@ -305,21 +306,32 @@ class CatMirageProjectionService : Service() {
                     height = capturedBitmap.height,
                     density = screenDensity,
                     targetPackage = targetPkg,
+                    targetAppName = targetPkg.substringAfterLast('.'),
                     captureMethod = method,
                     pngBytes = pngBytes,
                     nodes = initialNodes,
+                    extractedFonts = emptyList(),
                     inspectionReady = false
                 )
 
                 MirageSessionStore.updateSession(initialSession, capturedBitmap)
                 launchMirageCanvasActivity()
 
+                val fontResult = withContext(Dispatchers.IO) {
+                    TargetAppFontInspector.inspectAppAndSystemFonts(this@CatMirageProjectionService, targetPkg)
+                }
                 val fusedNodes = DualInspectorFusionEngine.inspect(
                     capturedBitmap,
                     rawA11yNodes,
                     targetPkg
                 )
-                MirageSessionStore.updateSessionNodes(sessionId, fusedNodes, ready = true)
+                MirageSessionStore.updateSessionInspection(
+                    sessionId = sessionId,
+                    nodes = fusedNodes,
+                    targetAppName = fontResult.appName,
+                    extractedFonts = fontResult.fonts,
+                    ready = true
+                )
             } finally {
                 captureInProgress.set(false)
             }

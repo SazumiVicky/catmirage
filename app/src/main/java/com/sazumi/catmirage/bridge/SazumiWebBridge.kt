@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider
 import com.sazumi.catmirage.BuildConfig
 import com.sazumi.catmirage.engine.DualInspectorFusionEngine
 import com.sazumi.catmirage.engine.PixelStyleSampler
+import com.sazumi.catmirage.engine.TargetAppFontInspector
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.service.CatMirageAccessibilityService
 import com.sazumi.catmirage.service.CatMirageProjectionService
@@ -272,6 +273,23 @@ class SazumiWebBridge(
     }
 
     @JavascriptInterface
+    fun sazumi_list_apps(): String {
+        return TargetAppFontInspector.listLaunchableAppsJson(activity)
+    }
+
+    @JavascriptInterface
+    fun sazumi_load_app_fonts(targetPackage: String) {
+        scope.launch(Dispatchers.IO) {
+            val result = TargetAppFontInspector.inspectAppAndSystemFonts(activity, targetPackage)
+            MirageSessionStore.updateSessionFonts(
+                targetPackage = result.packageName,
+                targetAppName = result.appName,
+                extractedFonts = result.fonts
+            )
+        }
+    }
+
+    @JavascriptInterface
     fun sazumi_launch_sandbox_capture() {
         scope.launch(Dispatchers.Default) {
             val dm = activity.resources.displayMetrics
@@ -282,6 +300,7 @@ class SazumiWebBridge(
             bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
             val sessionId = UUID.randomUUID().toString()
             val now = System.currentTimeMillis()
+            val fontResult = TargetAppFontInspector.inspectAppAndSystemFonts(activity, "com.sazumi.sandbox")
             val nodes = DualInspectorFusionEngine.inspect(bmp, emptyList(), "com.sazumi.sandbox")
             val session = MirageFrameSession(
                 sessionId = sessionId,
@@ -290,9 +309,11 @@ class SazumiWebBridge(
                 height = h,
                 density = dm.density,
                 targetPackage = "com.sazumi.sandbox",
+                targetAppName = fontResult.appName,
                 captureMethod = "sandbox_ocr",
                 pngBytes = out.toByteArray(),
                 nodes = nodes,
+                extractedFonts = fontResult.fonts,
                 inspectionReady = true
             )
             MirageSessionStore.updateSession(session, bmp)

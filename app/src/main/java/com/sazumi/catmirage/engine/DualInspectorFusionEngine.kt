@@ -193,11 +193,6 @@ object DualInspectorFusionEngine {
             if (bestIdx >= 0) {
                 matchedOcr[bestIdx] = true
                 val oNode = ocrList[bestIdx]
-                val preferOcrBounds = oNode.area in 1 until (aNode.area * 1.15f).toInt()
-                val chosenLeft = if (preferOcrBounds) oNode.left else aNode.left
-                val chosenTop = if (preferOcrBounds) oNode.top else aNode.top
-                val chosenRight = if (preferOcrBounds) oNode.right else aNode.right
-                val chosenBottom = if (preferOcrBounds) oNode.bottom else aNode.bottom
                 val chosenText = if (aNode.text.length >= oNode.text.length && !aNode.text.contains('\n')) {
                     aNode.text
                 } else {
@@ -206,10 +201,10 @@ object DualInspectorFusionEngine {
                 fusedRaw.add(
                     RawTextNode(
                         text = chosenText,
-                        left = chosenLeft,
-                        top = chosenTop,
-                        right = chosenRight,
-                        bottom = chosenBottom,
+                        left = oNode.left,
+                        top = oNode.top,
+                        right = oNode.right,
+                        bottom = oNode.bottom,
                         source = NodeSource.DUAL,
                         viewId = aNode.viewId,
                         className = aNode.className,

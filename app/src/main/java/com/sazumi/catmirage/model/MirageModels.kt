@@ -34,6 +34,27 @@ data class RawTextNode(
     val area: Int get() = width * height
 }
 
+data class ExtractedFontAsset(
+    val id: String,
+    val displayName: String,
+    val familyName: String,
+    val weight: Int,
+    val isItalic: Boolean,
+    val source: String,
+    val extension: String,
+    val bytes: ByteArray
+) {
+    fun toJson(timestampMs: Long): JSONObject = JSONObject().apply {
+        put("sazumi_font_id", id)
+        put("sazumi_display_name", displayName)
+        put("sazumi_family_name", familyName)
+        put("sazumi_weight", weight)
+        put("sazumi_italic", isItalic)
+        put("sazumi_source", source)
+        put("sazumi_url", "https://appassets.androidplatform.net/sazumi_live_fonts/$id.$extension?ts=$timestampMs")
+    }
+}
+
 data class SampledStyle(
     val bgHex: String,
     val bgTopHex: String,
@@ -49,8 +70,7 @@ data class SampledStyle(
     val inkBottom: Int,
     val baselineY: Float,
     val strokePx: Float,
-    val isItalic: Boolean,
-    val isMono: Boolean
+    val bgVariance: Float
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("sazumi_bg_hex", bgHex)
@@ -67,8 +87,7 @@ data class SampledStyle(
         put("sazumi_ink_bottom", inkBottom)
         put("sazumi_baseline_y", baselineY.toDouble())
         put("sazumi_stroke_px", strokePx.toDouble())
-        put("sazumi_is_italic", isItalic)
-        put("sazumi_is_mono", isMono)
+        put("sazumi_bg_variance", bgVariance.toDouble())
     }
 }
 
@@ -107,9 +126,11 @@ data class MirageFrameSession(
     val height: Int,
     val density: Float,
     val targetPackage: String,
+    val targetAppName: String,
     val captureMethod: String,
     val pngBytes: ByteArray,
     val nodes: List<MirageNode>,
+    val extractedFonts: List<ExtractedFontAsset>,
     val inspectionReady: Boolean
 ) {
     fun toMetaJson(): JSONObject = JSONObject().apply {
@@ -119,6 +140,7 @@ data class MirageFrameSession(
         put("sazumi_height", height)
         put("sazumi_density", density.toDouble())
         put("sazumi_package", targetPackage)
+        put("sazumi_app_name", targetAppName)
         put("sazumi_capture_method", captureMethod)
         put("sazumi_inspection_ready", inspectionReady)
         put("sazumi_image_url", "https://appassets.androidplatform.net/sazumi_capture/frozen.png?ts=$timestampMs")
@@ -127,5 +149,10 @@ data class MirageFrameSession(
             arr.put(node.toJson())
         }
         put("sazumi_nodes", arr)
+        val fArr = JSONArray()
+        for (font in extractedFonts) {
+            fArr.put(font.toJson(timestampMs))
+        }
+        put("sazumi_extracted_fonts", fArr)
     }
 }

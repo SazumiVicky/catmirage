@@ -54,10 +54,18 @@ object PixelStyleSampler {
         allBorder.addAll(bottomPixels)
         allBorder.addAll(sidePixels)
 
-        val bgColor = medianColor(allBorder)
-        val bgTopColor = medianColor(if (topPixels.isNotEmpty()) topPixels else allBorder)
-        val bgBottomColor = medianColor(if (bottomPixels.isNotEmpty()) bottomPixels else allBorder)
-        val isGradient = colorDistance(bgTopColor, bgBottomColor) > 12.0
+        val rawBg = medianColor(allBorder)
+        val cleanBorder = filterOutliers(allBorder, rawBg, 28.0)
+        val bgColor = medianColor(cleanBorder)
+        val bgTopColor = medianColor(filterOutliers(if (topPixels.isNotEmpty()) topPixels else cleanBorder, rawBg, 32.0))
+        val bgBottomColor = medianColor(filterOutliers(if (bottomPixels.isNotEmpty()) bottomPixels else cleanBorder, rawBg, 32.0))
+        val isGradient = colorDistance(bgTopColor, bgBottomColor) > 10.0
+
+        var varianceSum = 0.0
+        for (c in cleanBorder) {
+            varianceSum += colorDistance(c, bgColor)
+        }
+        val bgVariance = if (cleanBorder.isNotEmpty()) (varianceSum / cleanBorder.size).toFloat() else 0f
 
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, l, t, w, h)
@@ -73,15 +81,13 @@ object PixelStyleSampler {
             if (d > maxDist) maxDist = d
         }
 
-        val inkThreshold = (maxDist * 0.34f).coerceIn(24f, 62f)
-        val strongThreshold = (maxDist * 0.62f).coerceIn(32f, 110f)
+        val inkThreshold = (maxDist * 0.36f).coerceIn(26f, 68f)
+        val coreThreshold = (maxDist * 0.72f).coerceIn(34f, 130f)
 
-        var minInkX = w
-        var maxInkX = -1
-        var minInkY = h
-        var maxInkY = -1
-        val coreColors = ArrayList<Pair<Float, Int>>(256)
+        val colCounts = IntArray(w)
+        val rowCounts = IntArray(h)
         val isInk = BooleanArray(w * h)
+        val coreColors = ArrayList<Pair<Float, Int>>(256)
 
         for (y in 0 until h) {
             val rowOff = y * w
@@ -90,27 +96,37 @@ object PixelStyleSampler {
                 val d = dists[idx]
                 if (d >= inkThreshold) {
                     isInk[idx] = true
-                    if (x < minInkX) minInkX = x
-                    if (x > maxInkX) maxInkX = x
-                    if (y < minInkY) minInkY = y
-                    if (y > maxInkY) maxInkY = y
-                    if (d >= strongThreshold) {
+                    colCounts[x]++
+                    rowCounts[y]++
+                    if (d >= coreThreshold) {
                         coreColors.add(d to pixels[idx])
                     }
                 }
             }
         }
 
+        var minInkX = 0
+        while (minInkX < w && colCounts[minInkX] == 0) minInkX++
+        var maxInkX = w - 1
+        while (maxInkX > minInkX && colCounts[maxInkX] == 0) maxInkX--
+
+        var minInkY = 0
+        while (minInkY < h && rowCounts[minInkY] == 0) minInkY++
+        var maxInkY = h - 1
+        while (maxInkY > minInkY && rowCounts[maxInkY] == 0) maxInkY--
+
         val fgColor = if (coreColors.isNotEmpty()) {
             coreColors.sortByDescending { it.first }
-            val topSlice = max(1, (coreColors.size * 0.22f).roundToInt()).coerceAtMost(120)
-            medianColor(coreColors.take(topSlice).map { it.second })
+            val skipTop = (coreColors.size * 0.03f).roundToInt()
+            val takeSlice = max(1, (coreColors.size * 0.18f).roundToInt()).coerceAtMost(96)
+            val endIdx = (skipTop + takeSlice).coerceAtMost(coreColors.size)
+            medianColor(coreColors.subList(skipTop.coerceAtMost(endIdx - 1), endIdx).map { it.second })
         } else {
             val luma = luminance(bgColor)
             if (luma > 132.0) Color.rgb(18, 18, 22) else Color.rgb(245, 245, 248)
         }
 
-        val hasTightInk = maxInkX >= minInkX && maxInkY >= minInkY
+        val hasTightInk = minInkX < w && maxInkX >= minInkX && minInkY < h && maxInkY >= minInkY
         val inkLeft = if (hasTightInk) l + minInkX else l
         val inkTop = if (hasTightInk) t + minInkY else t
         val inkRight = if (hasTightInk) l + maxInkX + 1 else r
@@ -118,14 +134,14 @@ object PixelStyleSampler {
         val inkHeight = (inkBottom - inkTop).coerceAtLeast(6)
 
         val heightProfile = classifyGlyphProfile(text)
-        val rawFontPx = (inkHeight.toFloat() / heightProfile.totalRatio).coerceIn(9f, h * 1.45f)
+        val rawFontPx = (inkHeight.toFloat() / heightProfile.totalRatio).coerceIn(9f, h * 1.42f)
         val baselineY = inkTop.toFloat() + rawFontPx * heightProfile.ascentRatio
 
         val strokeRuns = ArrayList<Int>(256)
         if (hasTightInk) {
-            val scanTop = minInkY + ((maxInkY - minInkY) * 0.16f).roundToInt()
-            val scanBot = minInkY + ((maxInkY - minInkY) * 0.84f).roundToInt()
-            val maxValidStem = max(2, (rawFontPx * 0.34f).roundToInt())
+            val scanTop = minInkY + ((maxInkY - minInkY) * 0.18f).roundToInt()
+            val scanBot = minInkY + ((maxInkY - minInkY) * 0.82f).roundToInt()
+            val maxValidStem = max(2, (rawFontPx * 0.30f).roundToInt())
             for (y in scanTop..scanBot) {
                 val rowOff = y * w
                 var run = 0
@@ -150,11 +166,11 @@ object PixelStyleSampler {
 
         val strokeRatio = strokePx / rawFontPx.coerceAtLeast(1f)
         val estimatedWeight = when {
-            strokeRatio >= 0.168f -> 800
-            strokeRatio >= 0.132f -> 700
-            strokeRatio >= 0.105f -> 600
-            strokeRatio >= 0.084f -> 500
-            strokeRatio >= 0.062f -> 400
+            strokeRatio >= 0.165f -> 800
+            strokeRatio >= 0.130f -> 700
+            strokeRatio >= 0.104f -> 600
+            strokeRatio >= 0.082f -> 500
+            strokeRatio >= 0.060f -> 400
             else -> 300
         }
 
@@ -181,8 +197,7 @@ object PixelStyleSampler {
             inkBottom = inkBottom,
             baselineY = (baselineY * 10f).roundToInt() / 10f,
             strokePx = (strokePx * 10f).roundToInt() / 10f,
-            isItalic = false,
-            isMono = false
+            bgVariance = (bgVariance * 10f).roundToInt() / 10f
         )
     }
 
@@ -190,6 +205,12 @@ object PixelStyleSampler {
         val cx = x.coerceIn(0, bitmap.width - 1)
         val cy = y.coerceIn(0, bitmap.height - 1)
         return toHex(bitmap.getPixel(cx, cy))
+    }
+
+    private fun filterOutliers(colors: List<Int>, center: Int, threshold: Double): List<Int> {
+        if (colors.size <= 3) return colors
+        val kept = colors.filter { colorDistance(it, center) <= threshold }
+        return if (kept.size >= 3) kept else colors
     }
 
     private data class GlyphProfile(val ascentRatio: Float, val totalRatio: Float)
