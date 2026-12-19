@@ -208,3 +208,143 @@
   font-display: swap;
   src: url("./sazumi_lato_700.woff2") format("woff2");
 }
+@font-face {
+  font-family: "SazumiMatchNunito";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_nunito_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchNunito";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_nunito_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchNunito";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_nunito_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchNunito";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("./sazumi_nunito_800.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOutfit";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_outfit_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOutfit";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_outfit_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOutfit";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_outfit_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchOutfit";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_outfit_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchSpaceGrotesk";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_spacegrotesk_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchSpaceGrotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_spacegrotesk_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchSpaceGrotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_spacegrotesk_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchBarlowCond";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_barlowcond_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchBarlowCond";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_barlowcond_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchBarlowCond";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_barlowcond_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPlayfair";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_playfair_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPlayfair";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./sazumi_playfair_600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchPlayfair";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_playfair_700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJBMono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./sazumi_jbmono_400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJBMono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./sazumi_jbmono_500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "SazumiMatchJBMono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./sazumi_jbmono_700.woff2") format("woff2");
+}

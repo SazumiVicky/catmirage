@@ -15,7 +15,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.9.0"
+      sazumi_version: "2.0.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -188,6 +188,7 @@
       "sazumi_val_ox",
       "sazumi_slider_oy",
       "sazumi_val_oy",
+      "sazumi_row_flow_group",
       "sazumi_slider_scalex",
       "sazumi_val_scalex",
       "sazumi_export_edits_tag",
@@ -327,14 +328,17 @@
       sazumi_orig_font_weight: style.sazumi_font_weight || 400,
       sazumi_render_weight: style.sazumi_font_weight || 400,
       sazumi_orig_render_weight: style.sazumi_font_weight || 400,
+      sazumi_micro_stroke: 0,
+      sazumi_orig_micro_stroke: 0,
       sazumi_align: style.sazumi_align || "left",
       sazumi_orig_align: style.sazumi_align || "left",
       sazumi_inpaint_mode: "true_bg",
       sazumi_diff_mode: "smart",
       sazumi_clone_mode: "hybrid",
+      sazumi_row_flow: "auto",
       sazumi_glyph_atlas: null,
       sazumi_style_dirty: false,
-      sazumi_bleed: 1,
+      sazumi_bleed: 2,
       sazumi_grain: 0,
       sazumi_tracking: 0,
       sazumi_orig_tracking: 0,
@@ -550,7 +554,10 @@
       div.dataset.sazumiKind = node.sazumi_kind;
 
       const pad = 2;
-      const l = vp.offsetX + (node.sazumi_ink_left ?? node.sazumi_left) * vp.scale - pad;
+      const shiftX = window.sazumi_inpaint_engine.sazumi_get_node_shift
+        ? window.sazumi_inpaint_engine.sazumi_get_node_shift(node.sazumi_id)
+        : 0;
+      const l = vp.offsetX + ((node.sazumi_ink_left ?? node.sazumi_left) + shiftX) * vp.scale - pad;
       const t = vp.offsetY + (node.sazumi_ink_top ?? node.sazumi_top) * vp.scale - pad;
       const w = Math.max(
         14,
@@ -670,8 +677,8 @@
     sazumi_el.slider_scalex.value = String(node.sazumi_scale_x || 1);
     sazumi_el.val_scalex.textContent = `${Math.round((node.sazumi_scale_x || 1) * 100)}%`;
     sazumi_el.slider_tracking.value = String(node.sazumi_tracking || 0);
-    sazumi_el.slider_bleed.value = String(node.sazumi_bleed ?? 1);
-    sazumi_el.val_bleed.textContent = `${node.sazumi_bleed ?? 1}px`;
+    sazumi_el.slider_bleed.value = String(node.sazumi_bleed ?? 2);
+    sazumi_el.val_bleed.textContent = `${node.sazumi_bleed ?? 2}px`;
     sazumi_el.slider_grain.value = String(node.sazumi_grain ?? 0);
     sazumi_el.val_grain.textContent = `${node.sazumi_grain ?? 0}%`;
     sazumi_el.slider_ox.value = String(node.sazumi_offset_x || 0);
@@ -704,6 +711,11 @@
     sazumi_el.clone_mode_group.querySelectorAll("[data-sazumi-clone]").forEach((btn) => {
       btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiClone === (node.sazumi_clone_mode || "hybrid"));
     });
+    if (sazumi_el.row_flow_group) {
+      sazumi_el.row_flow_group.querySelectorAll("[data-sazumi-flow]").forEach((btn) => {
+        btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiFlow === (node.sazumi_row_flow || "auto"));
+      });
+    }
     const fgNorm = sazumi_normalize_hex(node.sazumi_fg_hex);
     sazumi_el.fg_auto_swatch.classList.toggle(
       "sazumi_swatch_selected",
@@ -1756,6 +1768,20 @@
       });
     });
 
+    if (sazumi_el.row_flow_group) {
+      sazumi_el.row_flow_group.querySelectorAll("[data-sazumi-flow]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          sazumi_haptic("light");
+          const fl = btn.dataset.sazumiFlow;
+          sazumi_mutate_selected((n) => {
+            n.sazumi_row_flow = fl;
+          }, true);
+          const node = sazumi_get_selected_node();
+          if (node) sazumi_sync_editor_controls(node);
+        });
+      });
+    }
+
     sazumi_el.slider_bleed.addEventListener("input", (ev) => {
       const v = Number(ev.target.value);
       sazumi_el.val_bleed.textContent = `${v}px`;
@@ -1816,6 +1842,7 @@
     node.sazumi_font_px = node.sazumi_orig_font_px;
     node.sazumi_font_weight = node.sazumi_orig_font_weight;
     node.sazumi_render_weight = node.sazumi_orig_render_weight || node.sazumi_orig_font_weight;
+    node.sazumi_micro_stroke = node.sazumi_orig_micro_stroke || 0;
     node.sazumi_left_bearing = node.sazumi_orig_left_bearing || 0;
     node.sazumi_baseline_y = node.sazumi_orig_baseline_y;
     node.sazumi_sub_dx = node.sazumi_orig_sub_dx || 0;
@@ -1824,11 +1851,12 @@
     node.sazumi_tracking = node.sazumi_orig_tracking || 0;
     node.sazumi_offset_x = 0;
     node.sazumi_offset_y = 0;
-    node.sazumi_bleed = 1;
+    node.sazumi_bleed = 2;
     node.sazumi_grain = 0;
     node.sazumi_inpaint_mode = "true_bg";
     node.sazumi_diff_mode = "smart";
     node.sazumi_clone_mode = "hybrid";
+    node.sazumi_row_flow = "auto";
     node.sazumi_style_dirty = false;
     node.sazumi_edited = false;
   }
