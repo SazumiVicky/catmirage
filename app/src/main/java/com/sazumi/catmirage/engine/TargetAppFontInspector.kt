@@ -167,7 +167,7 @@ object TargetAppFontInspector {
 
                     if (out.size >= MAX_APK_FONTS) continue
 
-                    val byExt = nameLower.endsWith(".ttf") || nameLower.endsWith(".otf")
+                    val byExt = nameLower.endsWith(".ttf") || nameLower.endsWith(".otf") || nameLower.endsWith(".woff2") || nameLower.endsWith(".woff")
                     val inFontPath = nameLower.contains("font") && (nameLower.startsWith("res/") || nameLower.startsWith("assets/"))
                     if (!byExt && !inFontPath) continue
                     if (nameLower.endsWith(".xml") || nameLower.endsWith(".json") || nameLower.endsWith(".png")) continue
@@ -180,7 +180,7 @@ object TargetAppFontInspector {
                         continue
                     }
                     if (bytes.size < 4096 || bytes.size > MAX_FONT_BYTES) continue
-                    val meta = parseSfntMetadata(bytes, entry.name) ?: continue
+                    val meta = parseFontMetadata(bytes, entry.name) ?: continue
                     if (isIconOrEmojiFontName(meta.displayName.lowercase(Locale.US))) continue
 
                     val dedupKey = "apk:${meta.displayName.lowercase(Locale.US)}:${meta.weight}:${meta.isItalic}"
@@ -195,7 +195,7 @@ object TargetAppFontInspector {
                             isItalic = meta.isItalic,
                             isVariable = meta.isVariable,
                             source = "apk",
-                            extension = if (meta.isOpenType) "otf" else "ttf",
+                            extension = meta.extension,
                             bytes = bytes
                         )
                     )
@@ -305,7 +305,7 @@ object TargetAppFontInspector {
         } catch (_: Exception) {
             return false
         }
-        val meta = parseSfntMetadata(bytes, f.name) ?: return false
+        val meta = parseFontMetadata(bytes, f.name) ?: return false
         val dedupKey = "sys:${meta.displayName.lowercase(Locale.US)}:${meta.weight}:${meta.isVariable}"
         if (!seenKeys.add(dedupKey)) return false
         out.add(
@@ -317,7 +317,7 @@ object TargetAppFontInspector {
                 isItalic = meta.isItalic,
                 isVariable = meta.isVariable,
                 source = "system",
-                extension = if (meta.isOpenType) "otf" else "ttf",
+                extension = meta.extension,
                 bytes = bytes
             )
         )
@@ -330,8 +330,29 @@ object TargetAppFontInspector {
         val weight: Int,
         val isItalic: Boolean,
         val isVariable: Boolean,
-        val isOpenType: Boolean
+        val extension: String
     )
+
+    private fun parseFontMetadata(bytes: ByteArray, entryName: String): SfntMeta? {
+        if (bytes.size < 12) return null
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+        val magic = buf.getInt(0)
+        if (magic == 0x774F4632 || magic == 0x774F4646) {
+            val cleanFile = entryName.substringAfterLast('/').substringBeforeLast('.')
+                .replace('_', ' ').replace('-', ' ').trim()
+            val ext = if (magic == 0x774F4632) "woff2" else "woff"
+            val low = cleanFile.lowercase(Locale.US)
+            return SfntMeta(
+                displayName = cleanFile.ifBlank { "WebFont" }.take(42),
+                familyName = cleanFile.substringBefore(' ').ifBlank { "WebFont" }.take(32),
+                weight = inferWeightFromName(cleanFile),
+                isItalic = low.contains("italic"),
+                isVariable = low.contains("var") || low.contains("vf"),
+                extension = ext
+            )
+        }
+        return parseSfntMetadata(bytes, entryName)
+    }
 
     private fun parseSfntMetadata(bytes: ByteArray, entryName: String): SfntMeta? {
         if (bytes.size < 12) return null
@@ -428,7 +449,7 @@ object TargetAppFontInspector {
             weight = weight.coerceIn(300, 800),
             isItalic = italic,
             isVariable = hasFvar,
-            isOpenType = isOpenType
+            extension = if (isOpenType) "otf" else "ttf"
         )
     }
 
@@ -447,7 +468,7 @@ object TargetAppFontInspector {
     private fun isIconOrEmojiFontName(low: String): Boolean {
         val blocked = listOf(
             "icon", "emoji", "material", "phosphor", "fontawesome", "icomoon",
-            "feather", "symbol", "glyph", "weather", "dingbat", "awesome", "brand", "clock"
+            "feather", "symbol", "glyph", "weather", "dingbat", "awesome"
         )
         return blocked.any { low.contains(it) }
     }

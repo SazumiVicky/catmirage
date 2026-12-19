@@ -187,8 +187,11 @@ object PixelStyleSampler {
 
         val leftPad = if (hasTightInk) minInkX else 0
         val rightPad = if (hasTightInk) (w - 1 - maxInkX) else 0
+        val looksNumeric = text.any { it.isDigit() }
+        val nearRightColumn = looksNumeric && inkRight > bw * 0.64 && inkLeft > bw * 0.44 && (inkRight - inkLeft) < bw * 0.48
         val align = when {
             leftPad > w * 0.16f && rightPad < w * 0.14f -> "right"
+            nearRightColumn -> "right"
             abs(leftPad - rightPad) < w * 0.12f && leftPad > w * 0.14f -> "center"
             else -> "left"
         }

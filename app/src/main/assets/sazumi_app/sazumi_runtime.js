@@ -15,7 +15,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.7.0"
+      sazumi_version: "1.8.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -129,6 +129,9 @@
       "sazumi_hud_peek",
       "sazumi_hud_export",
       "sazumi_scan_status",
+      "sazumi_protected_anchor",
+      "sazumi_protected_close",
+      "sazumi_protected_import_btn",
       "sazumi_editor_anchor",
       "sazumi_app_picker_anchor",
       "sazumi_app_picker_close",
@@ -322,6 +325,8 @@
       sazumi_orig_font_px: basePx,
       sazumi_font_weight: style.sazumi_font_weight || 400,
       sazumi_orig_font_weight: style.sazumi_font_weight || 400,
+      sazumi_render_weight: style.sazumi_font_weight || 400,
+      sazumi_orig_render_weight: style.sazumi_font_weight || 400,
       sazumi_align: style.sazumi_align || "left",
       sazumi_orig_align: style.sazumi_align || "left",
       sazumi_inpaint_mode: "true_bg",
@@ -380,6 +385,19 @@
 
     sazumi_freeze_state.sazumi_nodes = hydrated;
     sazumi_el.scan_status.classList.toggle("sazumi_hidden", Boolean(sessionObj.sazumi_inspection_ready));
+
+    const ocrBlob = hydrated.map((n) => (n.sazumi_text || "").toLowerCase()).join(" ");
+    const isOsHiddenFrame =
+      sessionObj.sazumi_capture_method !== "gallery_import" &&
+      Boolean(sessionObj.sazumi_inspection_ready) &&
+      (ocrBlob.includes("disembunyikan dari berbagi layar") ||
+        ocrBlob.includes("hidden from screen sharing") ||
+        ocrBlob.includes("sensitive content") ||
+        ocrBlob.includes("konten aplikasi disembunyikan") ||
+        ocrBlob.includes("konten sensitif"));
+    if (sazumi_el.protected_anchor) {
+      sazumi_el.protected_anchor.classList.toggle("sazumi_sheet_dismissed", !isOsHiddenFrame);
+    }
 
     const loadedFonts = await window.sazumi_inpaint_engine.sazumi_register_extracted_fonts(
       sessionObj.sazumi_extracted_fonts || []
@@ -718,6 +736,9 @@
     sazumi_el.editor_anchor.classList.add("sazumi_sheet_dismissed");
     sazumi_el.export_anchor.classList.add("sazumi_sheet_dismissed");
     sazumi_el.app_picker_anchor.classList.add("sazumi_sheet_dismissed");
+    if (sazumi_el.protected_anchor) {
+      sazumi_el.protected_anchor.classList.add("sazumi_sheet_dismissed");
+    }
     sazumi_freeze_state.sazumi_selected_id = null;
     sazumi_pan_canvas_for_node(null);
     sazumi_render_reticles();
@@ -843,7 +864,7 @@
       const loadedInfo = cssById.get(f.sazumi_font_id);
       if (loadedInfo) {
         specimen.style.fontFamily = loadedInfo.sazumi_exact_css || loadedInfo.sazumi_css_family;
-        specimen.style.fontWeight = String(loadedInfo.sazumi_is_variable ? 500 : loadedInfo.sazumi_weight || 400);
+        specimen.style.fontWeight = String(loadedInfo.sazumi_render_weight || (loadedInfo.sazumi_is_variable ? 500 : 400));
         specimen.style.fontStyle = loadedInfo.sazumi_italic ? "italic" : "normal";
       }
       specimen.textContent = "Aa Bb 0123456789 · $48,920.45";
@@ -1566,12 +1587,48 @@
       }, false);
     });
 
+    if (sazumi_el.protected_close) {
+      sazumi_el.protected_close.addEventListener("click", () => {
+        sazumi_el.protected_anchor.classList.add("sazumi_sheet_dismissed");
+      });
+    }
+
+    if (sazumi_el.protected_import_btn) {
+      sazumi_el.protected_import_btn.addEventListener("click", () => {
+        sazumi_haptic("confirm");
+        sazumi_el.protected_anchor.classList.add("sazumi_sheet_dismissed");
+        if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_import_image) {
+          window.sazumi_bridge.sazumi_import_image();
+        }
+      });
+    }
+
     sazumi_el.weight_group.querySelectorAll("[data-sazumi-weight]").forEach((btn) => {
       btn.addEventListener("click", () => {
         sazumi_haptic("light");
         const w = Number(btn.dataset.sazumiWeight);
         sazumi_mutate_selected((n) => {
-          n.sazumi_font_weight = w;
+          const allFonts = window.sazumi_inpaint_engine.sazumi_get_available_fonts();
+          const curFont = allFonts.find((f) => f.sazumi_font_id === n.sazumi_font_id);
+          const sibling = curFont
+            ? allFonts.find(
+                (f) =>
+                  f.sazumi_family_name === curFont.sazumi_family_name &&
+                  f.sazumi_source === curFont.sazumi_source &&
+                  !f.sazumi_is_variable &&
+                  f.sazumi_weight === w
+              )
+            : null;
+          if (sibling) {
+            n.sazumi_font_id = sibling.sazumi_font_id;
+            n.sazumi_font_label = sibling.sazumi_display_name;
+            n.sazumi_font_css = sibling.sazumi_exact_css || sibling.sazumi_css_family;
+            n.sazumi_font_weight = w;
+            n.sazumi_render_weight = sibling.sazumi_render_weight || w;
+          } else {
+            n.sazumi_font_weight = w;
+            n.sazumi_render_weight = w;
+          }
           n.sazumi_style_dirty = true;
         }, true);
         const node = sazumi_get_selected_node();
@@ -1752,6 +1809,7 @@
     node.sazumi_font_css = node.sazumi_orig_font_css;
     node.sazumi_font_px = node.sazumi_orig_font_px;
     node.sazumi_font_weight = node.sazumi_orig_font_weight;
+    node.sazumi_render_weight = node.sazumi_orig_render_weight || node.sazumi_orig_font_weight;
     node.sazumi_left_bearing = node.sazumi_orig_left_bearing || 0;
     node.sazumi_baseline_y = node.sazumi_orig_baseline_y;
     node.sazumi_sub_dx = node.sazumi_orig_sub_dx || 0;

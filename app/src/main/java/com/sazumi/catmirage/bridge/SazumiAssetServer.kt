@@ -43,7 +43,12 @@ object SazumiAssetServer {
             val clean = path.substringBefore('?')
             val id = clean.substringBeforeLast('.')
             val asset = MirageSessionStore.getExtractedFont(id) ?: return null
-            val mime = if (asset.extension == "otf") "font/otf" else "font/ttf"
+            val mime = when (asset.extension) {
+                "otf" -> "font/otf"
+                "woff2" -> "font/woff2"
+                "woff" -> "font/woff"
+                else -> "font/ttf"
+            }
             val headers = mapOf(
                 "Cache-Control" to "no-store, no-cache, must-revalidate",
                 "Access-Control-Allow-Origin" to "*"

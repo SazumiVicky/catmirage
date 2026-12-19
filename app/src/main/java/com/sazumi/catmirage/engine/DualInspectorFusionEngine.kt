@@ -248,18 +248,34 @@ object DualInspectorFusionEngine {
                 }
 
                 val lineH = (lineBox.bottom - lineBox.top).coerceAtLeast(10)
-                val splitThreshold = max(18, (lineH * 0.78f).toInt())
+                val splitThreshold = max(14, (lineH * 0.50f).toInt())
                 var grpText = StringBuilder(elems[0].text.trim())
                 var grpL = elems[0].boundingBox!!.left
                 var grpT = elems[0].boundingBox!!.top
                 var grpR = elems[0].boundingBox!!.right
                 var grpB = elems[0].boundingBox!!.bottom
+                var prevH = (grpB - grpT).coerceAtLeast(6)
+                var prevText = elems[0].text.trim()
+                var prevCurrencyPrefix = isShortCurrencyToken(prevText)
 
                 for (i in 1 until elems.size) {
                     val el = elems[i]
                     val eb = el.boundingBox!!
+                    val elText = el.text.trim()
+                    val curH = (eb.bottom - eb.top).coerceAtLeast(6)
+                    val heightRatio = max(prevH, curH).toFloat() / min(prevH, curH).toFloat()
                     val gap = eb.left - grpR
-                    if (gap > splitThreshold) {
+                    val prevWordOnly = prevText.any { it.isLetter() } && prevText.none { it.isDigit() } && !prevCurrencyPrefix
+                    val curHasNum = elText.any { it.isDigit() } || isShortCurrencyToken(elText)
+                    val prevHasNum = prevText.any { it.isDigit() }
+                    val curWordOnly = elText.any { it.isLetter() } && elText.none { it.isDigit() } && !isShortCurrencyToken(elText)
+                    val shouldSplit =
+                        gap > splitThreshold ||
+                            heightRatio > 1.22f ||
+                            (prevCurrencyPrefix && elText.any { it.isDigit() } && heightRatio > 1.12f) ||
+                            (prevWordOnly && curHasNum) ||
+                            (prevHasNum && curWordOnly)
+                    if (shouldSplit) {
                         nodes.add(
                             RawTextNode(
                                 text = grpText.toString().trim(),
@@ -271,18 +287,21 @@ object DualInspectorFusionEngine {
                                 packageName = targetPackage
                             )
                         )
-                        grpText = StringBuilder(el.text.trim())
+                        grpText = StringBuilder(elText)
                         grpL = eb.left
                         grpT = eb.top
                         grpR = eb.right
                         grpB = eb.bottom
                     } else {
-                        grpText.append(' ').append(el.text.trim())
+                        grpText.append(' ').append(elText)
                         if (eb.left < grpL) grpL = eb.left
                         if (eb.top < grpT) grpT = eb.top
                         if (eb.right > grpR) grpR = eb.right
                         if (eb.bottom > grpB) grpB = eb.bottom
                     }
+                    prevH = curH
+                    prevText = elText
+                    prevCurrencyPrefix = isShortCurrencyToken(elText)
                 }
                 val finalGrp = grpText.toString().trim()
                 if (finalGrp.isNotEmpty()) {
@@ -339,7 +358,7 @@ object DualInspectorFusionEngine {
                 }
             }
 
-            if (childOcrIndices.size >= 2 && aNode.text.contains('\n')) {
+            if (childOcrIndices.size >= 2) {
                 for (idx in childOcrIndices) {
                     matchedOcr[idx] = true
                     val child = ocrList[idx]
@@ -502,6 +521,11 @@ object DualInspectorFusionEngine {
         val interW = (interR - interL).coerceAtLeast(0)
         val interH = (interB - interT).coerceAtLeast(0)
         return (interW * interH).toFloat() / inner.area.toFloat()
+    }
+
+    private fun isShortCurrencyToken(token: String): Boolean {
+        val t = token.trim().lowercase(Locale.US)
+        return t == "rp" || t == "rp." || t == "idr" || t == "usd" || t == "$" || t == "€" || t == "£"
     }
 
     fun classifyText(text: String): NodeKind {

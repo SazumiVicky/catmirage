@@ -2,7 +2,10 @@ package com.sazumi.catmirage.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -10,19 +13,37 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.sazumi.catmirage.bridge.SazumiAssetServer
 import com.sazumi.catmirage.bridge.SazumiWebBridge
+import com.sazumi.catmirage.engine.DualInspectorFusionEngine
+import com.sazumi.catmirage.engine.TargetAppFontInspector
+import com.sazumi.catmirage.engine.VisualAppFingerprintEngine
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.service.CatMirageProjectionService
 import com.sazumi.catmirage.state.MirageSessionStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.UUID
 
 class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
 
     private lateinit var webView: WebView
     private lateinit var bridge: SazumiWebBridge
+
+    private val imageImportLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importScreenshotIntoCanvas(uri)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,7 +81,9 @@ class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
             mode = "canvas",
             onRequestProjection = { _, _ -> },
             onRequestNotifications = {},
-            onRequestImportImage = {},
+            onRequestImportImage = {
+                imageImportLauncher.launch("image/*")
+            },
             onCloseCanvas = {
                 finishWithoutTransition()
             }
@@ -125,6 +148,79 @@ class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
             webView.evaluateJavascript(
                 "window.sazumi_on_session_update && window.sazumi_on_session_update($quoted);",
                 null
+            )
+        }
+    }
+
+    private fun importScreenshotIntoCanvas(uri: Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val decoded = try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+
+            val bmp = if (decoded.config != Bitmap.Config.ARGB_8888) {
+                val copy = decoded.copy(Bitmap.Config.ARGB_8888, false)
+                decoded.recycle()
+                copy
+            } else {
+                decoded
+            }
+
+            val out = ByteArrayOutputStream(bmp.byteCount / 6)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val pngBytes = out.toByteArray()
+            val sessionId = UUID.randomUUID().toString()
+            val pinnedPkg = MirageSessionStore.pinnedTargetPackage()
+            val initPkg = pinnedPkg.ifBlank { "android.system" }
+
+            val initialSession = MirageFrameSession(
+                sessionId = sessionId,
+                timestampMs = System.currentTimeMillis(),
+                width = bmp.width,
+                height = bmp.height,
+                density = resources.displayMetrics.density,
+                targetPackage = initPkg,
+                targetAppName = if (pinnedPkg.isNotBlank()) MirageSessionStore.pinnedTargetAppName() else "Analyzing...",
+                captureMethod = "gallery_import",
+                pngBytes = pngBytes,
+                nodes = emptyList(),
+                extractedFonts = emptyList(),
+                inspectionReady = false
+            )
+            MirageSessionStore.updateSession(initialSession, bmp)
+
+            val (fusedNodes, fontResult) = if (pinnedPkg.isNotBlank()) {
+                coroutineScope {
+                    val ocrJob = async(Dispatchers.Default) {
+                        DualInspectorFusionEngine.inspect(bmp, emptyList(), initPkg)
+                    }
+                    val fontJob = async(Dispatchers.IO) {
+                        TargetAppFontInspector.inspectAppAndSystemFonts(this@MirageCanvasActivity, pinnedPkg)
+                    }
+                    ocrJob.await() to fontJob.await()
+                }
+            } else {
+                val nodes = DualInspectorFusionEngine.inspect(bmp, emptyList(), initPkg)
+                val resolvedPkg = VisualAppFingerprintEngine.identifyInstalledPackageFromOcr(
+                    this@MirageCanvasActivity,
+                    nodes
+                ) ?: "android.system"
+                val fonts = TargetAppFontInspector.inspectAppAndSystemFonts(this@MirageCanvasActivity, resolvedPkg)
+                nodes to fonts
+            }
+
+            MirageSessionStore.updateSessionInspection(
+                sessionId = sessionId,
+                nodes = fusedNodes,
+                targetPackage = fontResult.packageName,
+                targetAppName = fontResult.appName,
+                targetFramework = fontResult.framework,
+                extractedFonts = fontResult.fonts,
+                ready = true
             )
         }
     }
