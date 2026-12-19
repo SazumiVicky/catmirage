@@ -292,6 +292,19 @@ class SazumiWebBridge(
     }
 
     @JavascriptInterface
+    fun sazumi_inspect_point(tapX: Int, tapY: Int) {
+        val bitmap = MirageSessionStore.currentBitmap() ?: return
+        val pkg = MirageSessionStore.currentSession()?.targetPackage ?: "manual.point"
+        scope.launch {
+            val node = DualInspectorFusionEngine.inspectAtPoint(bitmap, tapX, tapY, pkg) ?: return@launch
+            val payload = JSONObject.quote(node.toJson().toString())
+            withContext(Dispatchers.Main) {
+                webView.evaluateJavascript("window.sazumi_on_region_node && window.sazumi_on_region_node($payload);", null)
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun sazumi_list_apps(): String {
         return TargetAppFontInspector.listLaunchableAppsJson(activity)
     }

@@ -14,7 +14,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.4.0"
+      sazumi_version: "1.5.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -287,12 +287,12 @@
       sazumi_orig_font_weight: style.sazumi_font_weight || 400,
       sazumi_align: style.sazumi_align || "left",
       sazumi_orig_align: style.sazumi_align || "left",
-      sazumi_inpaint_mode: "auto",
+      sazumi_inpaint_mode: "true_bg",
       sazumi_diff_mode: "smart",
       sazumi_clone_mode: "hybrid",
       sazumi_glyph_atlas: null,
       sazumi_style_dirty: false,
-      sazumi_bleed: 2,
+      sazumi_bleed: 1,
       sazumi_grain: 0,
       sazumi_tracking: 0,
       sazumi_orig_tracking: 0,
@@ -346,6 +346,7 @@
     if (sazumi_freeze_state.sazumi_image_loaded_id !== sessionObj.sazumi_session_id) {
       sazumi_load_session_image(sessionObj);
     } else {
+      window.sazumi_inpaint_engine.sazumi_index_screen_glyph_bank(sazumi_freeze_state.sazumi_nodes);
       if (loadedFonts.length > 0 && sazumi_freeze_state.sazumi_selected_id) {
         const sel = sazumi_get_selected_node();
         if (sel) {
@@ -369,6 +370,7 @@
         sessionObj.sazumi_width || img.naturalWidth,
         sessionObj.sazumi_height || img.naturalHeight
       );
+      window.sazumi_inpaint_engine.sazumi_index_screen_glyph_bank(sazumi_freeze_state.sazumi_nodes);
       sazumi_redraw_canvas();
       sazumi_render_reticles();
     };
@@ -600,8 +602,8 @@
     sazumi_el.slider_scalex.value = String(node.sazumi_scale_x || 1);
     sazumi_el.val_scalex.textContent = `${Math.round((node.sazumi_scale_x || 1) * 100)}%`;
     sazumi_el.slider_tracking.value = String(node.sazumi_tracking || 0);
-    sazumi_el.slider_bleed.value = String(node.sazumi_bleed ?? 2);
-    sazumi_el.val_bleed.textContent = `${node.sazumi_bleed ?? 2}px`;
+    sazumi_el.slider_bleed.value = String(node.sazumi_bleed ?? 1);
+    sazumi_el.val_bleed.textContent = `${node.sazumi_bleed ?? 1}px`;
     sazumi_el.slider_grain.value = String(node.sazumi_grain ?? 0);
     sazumi_el.val_grain.textContent = `${node.sazumi_grain ?? 0}%`;
     sazumi_el.slider_ox.value = String(node.sazumi_offset_x || 0);
@@ -1368,7 +1370,7 @@
     sazumi_el.bg_auto_swatch.addEventListener("click", () => {
       sazumi_mutate_selected((n) => {
         n.sazumi_bg_hex = n.sazumi_orig_bg_hex;
-        n.sazumi_inpaint_mode = "auto";
+        n.sazumi_inpaint_mode = "true_bg";
       }, true);
       const node = sazumi_get_selected_node();
       if (node) sazumi_sync_editor_controls(node);
@@ -1504,9 +1506,9 @@
     node.sazumi_tracking = node.sazumi_orig_tracking || 0;
     node.sazumi_offset_x = 0;
     node.sazumi_offset_y = 0;
-    node.sazumi_bleed = 2;
+    node.sazumi_bleed = 1;
     node.sazumi_grain = 0;
-    node.sazumi_inpaint_mode = "auto";
+    node.sazumi_inpaint_mode = "true_bg";
     node.sazumi_diff_mode = "smart";
     node.sazumi_clone_mode = "hybrid";
     node.sazumi_style_dirty = false;
@@ -1566,12 +1568,23 @@
           sazumi_select_node(directHit.sazumi_id);
           return;
         }
-        if (
+        const sheetOpen =
           !sazumi_el.editor_anchor.classList.contains("sazumi_sheet_dismissed") ||
           !sazumi_el.export_anchor.classList.contains("sazumi_sheet_dismissed") ||
-          !sazumi_el.app_picker_anchor.classList.contains("sazumi_sheet_dismissed")
-        ) {
+          !sazumi_el.app_picker_anchor.classList.contains("sazumi_sheet_dismissed");
+        if (sheetOpen) {
           sazumi_close_sheets();
+        } else if (
+          sazumi_has_native_bridge() &&
+          window.sazumi_bridge.sazumi_inspect_point &&
+          imgX >= 0 &&
+          imgY >= 0 &&
+          imgX < vp.cw &&
+          imgY < vp.ch
+        ) {
+          sazumi_haptic("light");
+          sazumi_show_toast("Inspecting tap target...");
+          window.sazumi_bridge.sazumi_inspect_point(Math.round(imgX), Math.round(imgY));
         }
       }
     });

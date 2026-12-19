@@ -1,6 +1,10 @@
 package com.sazumi.catmirage.engine
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -36,8 +40,21 @@ object DualInspectorFusionEngine {
         a11yNodes: List<RawTextNode>,
         targetPackage: String
     ): List<MirageNode> = withContext(Dispatchers.Default) {
-        val ocrNodes = runOcrOnBitmap(bitmap, targetPackage)
-        fuseNodes(bitmap, a11yNodes, ocrNodes, targetPackage)
+        val pass1 = runOcrOnBitmap(bitmap, targetPackage)
+        val pass2 = runContrastBoostedOcr(bitmap, targetPackage)
+        val mergedOcr = ArrayList<RawTextNode>(pass1.size + pass2.size)
+        mergedOcr.addAll(pass1)
+        for (extra in pass2) {
+            val overlaps = pass1.any {
+                intersectionOverUnion(extra, it) >= 0.35f ||
+                    containmentRatio(extra, it) >= 0.65f ||
+                    containmentRatio(it, extra) >= 0.65f
+            }
+            if (!overlaps) {
+                mergedOcr.add(extra)
+            }
+        }
+        fuseNodes(bitmap, a11yNodes, mergedOcr, targetPackage)
     }
 
     suspend fun buildQuickA11yNodes(
@@ -76,10 +93,14 @@ object DualInspectorFusionEngine {
         val ct = top.coerceIn(0, bitmap.height - 2)
         val cr = right.coerceIn(cl + 2, bitmap.width)
         val cb = bottom.coerceIn(ct + 2, bitmap.height)
-        val crop = Bitmap.createBitmap(bitmap, cl, ct, cr - cl, cb - ct)
+        val cropW = cr - cl
+        val cropH = cb - ct
+        val crop = Bitmap.createBitmap(bitmap, cl, ct, cropW, cropH)
+        val upscaled = Bitmap.createScaledBitmap(crop, (cropW * 2).coerceAtMost(1600), (cropH * 2).coerceAtMost(800), true)
         val recognized = try {
-            runRawTextRecognition(crop)?.text?.trim()?.replace('\n', ' ') ?: ""
+            runRawTextRecognition(upscaled)?.text?.trim()?.replace('\n', ' ') ?: ""
         } finally {
+            if (upscaled !== crop) upscaled.recycle()
             crop.recycle()
         }
         val rect = Rect(cl, ct, cr, cb)
@@ -100,8 +121,108 @@ object DualInspectorFusionEngine {
         )
     }
 
+    suspend fun inspectAtPoint(
+        bitmap: Bitmap,
+        tapX: Int,
+        tapY: Int,
+        targetPackage: String
+    ): MirageNode? = withContext(Dispatchers.Default) {
+        val bw = bitmap.width
+        val bh = bitmap.height
+        val halfW = min(bw / 2, 320)
+        val halfH = 74
+        val cl = (tapX - halfW).coerceIn(0, (bw - 24).coerceAtLeast(0))
+        val ct = (tapY - halfH).coerceIn(0, (bh - 24).coerceAtLeast(0))
+        val cr = (tapX + halfW).coerceIn(cl + 24, bw)
+        val cb = (tapY + halfH).coerceIn(ct + 24, bh)
+        val cropW = cr - cl
+        val cropH = cb - ct
+        val scale = 2
+        val crop = Bitmap.createBitmap(bitmap, cl, ct, cropW, cropH)
+        val up = Bitmap.createScaledBitmap(crop, cropW * scale, cropH * scale, true)
+        val boosted = buildContrastBitmap(up)
+        val candidates = try {
+            val raw1 = extractSplitLines(runRawTextRecognition(up), targetPackage)
+            val raw2 = extractSplitLines(runRawTextRecognition(boosted), targetPackage)
+            raw1 + raw2
+        } finally {
+            boosted.recycle()
+            if (up !== crop) up.recycle()
+            crop.recycle()
+        }
+
+        val localTapX = (tapX - cl) * scale
+        val localTapY = (tapY - ct) * scale
+        val hit = candidates
+            .filter { n ->
+                localTapX in (n.left - 24)..(n.right + 24) &&
+                    localTapY in (n.top - 22)..(n.bottom + 22)
+            }
+            .minByOrNull { n ->
+                val cx = (n.left + n.right) * 0.5f
+                val cy = (n.top + n.bottom) * 0.5f
+                val dx = cx - localTapX
+                val dy = cy - localTapY
+                dx * dx + dy * dy
+            } ?: return@withContext null
+
+        val gx0 = (cl + hit.left / scale).coerceIn(0, bw - 2)
+        val gy0 = (ct + hit.top / scale).coerceIn(0, bh - 2)
+        val gx1 = (cl + (hit.right + 1) / scale).coerceIn(gx0 + 2, bw)
+        val gy1 = (ct + (hit.bottom + 1) / scale).coerceIn(gy0 + 2, bh)
+        val rect = Rect(gx0, gy0, gx1, gy1)
+        val style = PixelStyleSampler.sample(bitmap, rect, hit.text)
+
+        MirageNode(
+            id = "sazumi_node_point_${System.nanoTime()}",
+            originalText = hit.text,
+            left = gx0,
+            top = gy0,
+            right = gx1,
+            bottom = gy1,
+            source = NodeSource.OCR,
+            kind = classifyText(hit.text),
+            viewId = null,
+            packageName = targetPackage,
+            style = style
+        )
+    }
+
+    private suspend fun runContrastBoostedOcr(bitmap: Bitmap, targetPackage: String): List<RawTextNode> {
+        val boosted = buildContrastBitmap(bitmap)
+        return try {
+            extractSplitLines(runRawTextRecognition(boosted), targetPackage)
+        } finally {
+            boosted.recycle()
+        }
+    }
+
+    private fun buildContrastBitmap(src: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val contrast = 1.75f
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        val cm = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val p = Paint().apply {
+            colorFilter = ColorMatrixColorFilter(cm)
+        }
+        c.drawBitmap(src, 0f, 0f, p)
+        return out
+    }
+
     private suspend fun runOcrOnBitmap(bitmap: Bitmap, targetPackage: String): List<RawTextNode> {
-        val result = runRawTextRecognition(bitmap) ?: return emptyList()
+        return extractSplitLines(runRawTextRecognition(bitmap), targetPackage)
+    }
+
+    private fun extractSplitLines(result: Text?, targetPackage: String): List<RawTextNode> {
+        if (result == null) return emptyList()
         val nodes = ArrayList<RawTextNode>(96)
         for (block in result.textBlocks) {
             for (line in block.lines) {
@@ -330,7 +451,7 @@ object DualInspectorFusionEngine {
             var duplicate = false
             for (kept in result) {
                 val iou = intersectionOverUnion(candidate, kept)
-                if (iou >= 0.62f) {
+                if (iou >= 0.58f) {
                     duplicate = true
                     break
                 }

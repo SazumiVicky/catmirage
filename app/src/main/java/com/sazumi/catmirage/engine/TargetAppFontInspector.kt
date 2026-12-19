@@ -17,7 +17,7 @@ import java.util.zip.ZipFile
 object TargetAppFontInspector {
 
     private const val MAX_FONT_BYTES = 5 * 1024 * 1024
-    private const val MAX_APK_FONTS = 22
+    private const val MAX_APK_FONTS = 28
     private const val MAX_SYSTEM_FONTS = 10
 
     data class FontInspectionResult(
@@ -48,13 +48,11 @@ object TargetAppFontInspector {
                     resolvedAppName = label
                 }
 
-                val apkPaths = ArrayList<String>(6)
-                appInfo.publicSourceDir?.let { apkPaths.add(it) }
-                appInfo.splitPublicSourceDirs?.let { splits ->
-                    for (sp in splits) {
-                        if (!sp.isNullOrBlank()) apkPaths.add(sp)
-                    }
-                }
+                val apkPaths = LinkedHashSet<String>(8)
+                appInfo.sourceDir?.let { if (it.isNotBlank()) apkPaths.add(it) }
+                appInfo.publicSourceDir?.let { if (it.isNotBlank()) apkPaths.add(it) }
+                appInfo.splitSourceDirs?.forEach { if (!it.isNullOrBlank()) apkPaths.add(it) }
+                appInfo.splitPublicSourceDirs?.forEach { if (!it.isNullOrBlank()) apkPaths.add(it) }
 
                 for (apkPath in apkPaths) {
                     if (collected.size >= MAX_APK_FONTS) break

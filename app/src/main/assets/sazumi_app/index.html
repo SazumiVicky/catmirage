@@ -401,10 +401,9 @@
           <div class="sazumi_control_row">
             <span class="sazumi_ctrl_label">Patch</span>
             <div class="sazumi_seg_row" id="sazumi_inpaint_mode_group">
-              <button class="sazumi_seg_item" data-sazumi-inpaint="auto" type="button">Auto Clean</button>
+              <button class="sazumi_seg_item" data-sazumi-inpaint="true_bg" type="button">True BG</button>
               <button class="sazumi_seg_item" data-sazumi-inpaint="solid" type="button">Solid</button>
               <button class="sazumi_seg_item" data-sazumi-inpaint="gradient" type="button">Gradient</button>
-              <button class="sazumi_seg_item" data-sazumi-inpaint="blend" type="button">Blend</button>
             </div>
           </div>
 
@@ -418,8 +417,8 @@
 
           <div class="sazumi_control_row">
             <span class="sazumi_ctrl_label">Bleed</span>
-            <input id="sazumi_slider_bleed" class="sazumi_range" type="range" min="0" max="12" step="1" value="2" />
-            <span id="sazumi_val_bleed" class="sazumi_ctrl_val sazumi_tabular">2px</span>
+            <input id="sazumi_slider_bleed" class="sazumi_range" type="range" min="0" max="10" step="1" value="1" />
+            <span id="sazumi_val_bleed" class="sazumi_ctrl_val sazumi_tabular">1px</span>
           </div>
 
           <div class="sazumi_control_row">
