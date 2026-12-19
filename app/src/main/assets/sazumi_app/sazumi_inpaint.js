@@ -1960,6 +1960,17 @@
 
     const origChars = Array.from(origText);
     const newChars = Array.from(text);
+
+    if (
+      text === origText &&
+      !node.sazumi_style_dirty &&
+      userOx === 0 &&
+      oy === 0 &&
+      Math.abs(scaleX - (Number(node.sazumi_orig_scale_x) || 1.0)) < 0.005
+    ) {
+      return;
+    }
+
     const useDeltaClone =
       node.sazumi_clone_mode !== "font" &&
       !node.sazumi_style_dirty &&
@@ -2033,62 +2044,80 @@
 
     let eraseL = inkL - bleed;
     let eraseR = inkR + bleed;
+    let skipErase = false;
     let renderText = text;
     let renderAlign = align;
     let anchorX = xOrigin + userOx;
     if (align === "center") anchorX = xOrigin + origAdvanceW * 0.5 + userOx;
     if (align === "right") anchorX = xOrigin + origAdvanceW + userOx;
 
-    const canPixelSeamDiff =
+    const canSeamlessPreservation =
       node.sazumi_diff_mode !== "full" &&
       !node.sazumi_style_dirty &&
       userOx === 0 &&
       oy === 0 &&
-      atlas &&
-      Array.isArray(atlas.slots) &&
-      atlas.slots.length === origChars.length &&
       origText !== text &&
       text.length > 0;
 
-    if (canPixelSeamDiff) {
-      if (align === "left") {
-        const preLen = sazumi_common_prefix_len(origChars, newChars);
-        if (preLen >= 1 && preLen < origChars.length && atlas.slots[preLen]) {
+    if (canSeamlessPreservation) {
+      const preLen = sazumi_common_prefix_len(origChars, newChars);
+      const sufLen = sazumi_common_suffix_len(origChars, newChars);
+      const naturalGap = atlas ? Math.max(1, atlas.avgGap) : Math.max(1, Math.round(fontPx * 0.06));
+
+      if ((align === "left" || align === "center") && preLen === origChars.length && newChars.length > origChars.length) {
+        const lastSlot = atlas && Array.isArray(atlas.slots)
+          ? sazumi_find_prev_non_space_slot(atlas.slots, origChars.length)
+          : null;
+        const lastRight = lastSlot ? inkL + lastSlot.x1 + 1 : inkR;
+        skipErase = true;
+        anchorX = lastRight + (/\s/.test(newChars[preLen]) ? 0 : naturalGap);
+        renderText = newChars.slice(preLen).join("");
+        renderAlign = "left";
+      } else if (align === "right" && sufLen === origChars.length && newChars.length > origChars.length) {
+        const firstSlot = atlas && Array.isArray(atlas.slots)
+          ? sazumi_find_next_non_space_slot(atlas.slots, -1)
+          : null;
+        const firstLeft = firstSlot ? inkL + firstSlot.x0 : inkL;
+        skipErase = true;
+        anchorX = firstLeft - (/\s/.test(newChars[newChars.length - sufLen - 1]) ? 0 : naturalGap);
+        renderText = newChars.slice(0, newChars.length - sufLen).join("");
+        renderAlign = "right";
+      } else if (atlas && Array.isArray(atlas.slots) && atlas.slots.length === origChars.length) {
+        if ((align === "left" || (align === "center" && preLen >= Math.max(2, origChars.length - 2))) &&
+            preLen >= 1 && preLen < origChars.length && atlas.slots[preLen]) {
           const prevSlot = sazumi_find_prev_non_space_slot(atlas.slots, preLen);
           const seamX = inkL + atlas.slots[preLen].x0;
           const safeCutL = prevSlot ? Math.max(inkL + prevSlot.x1 + 1, seamX - 1) : seamX - 1;
           if (safeCutL > inkL + 1 && safeCutL < inkR) {
-            const slotStart = inkL + (atlas.slots[preLen].cellX0 !== undefined ? atlas.slots[preLen].cellX0 : atlas.slots[preLen].x0);
             eraseL = safeCutL;
-            anchorX = Math.max(safeCutL, slotStart);
+            anchorX = Math.max(safeCutL, seamX);
             renderText = newChars.slice(preLen).join("");
             renderAlign = "left";
           }
-        }
-      } else if (align === "right") {
-        const sufLen = sazumi_common_suffix_len(origChars, newChars);
-        const cutIdx = origChars.length - sufLen - 1;
-        if (sufLen >= 1 && cutIdx >= 0 && atlas.slots[cutIdx]) {
-          const nextSlot = sazumi_find_next_non_space_slot(atlas.slots, cutIdx);
-          const seamX = inkL + atlas.slots[cutIdx].x1 + 1;
-          const safeCutR = nextSlot ? Math.min(inkL + nextSlot.x0 - 1, seamX + 1) : seamX + 1;
-          if (safeCutR > inkL && safeCutR < inkR - 1) {
-            const slotEnd = inkL + (atlas.slots[cutIdx].cellX1 !== undefined ? atlas.slots[cutIdx].cellX1 + 1 : atlas.slots[cutIdx].x1 + 1);
-            eraseR = safeCutR;
-            anchorX = Math.min(safeCutR, slotEnd);
-            renderText = newChars.slice(0, newChars.length - sufLen).join("");
-            renderAlign = "right";
+        } else if (align === "right" && sufLen >= 1) {
+          const cutIdx = origChars.length - sufLen - 1;
+          if (cutIdx >= 0 && atlas.slots[cutIdx]) {
+            const nextSlot = sazumi_find_next_non_space_slot(atlas.slots, cutIdx);
+            const seamX = inkL + atlas.slots[cutIdx].x1 + 1;
+            const safeCutR = nextSlot ? Math.min(inkL + nextSlot.x0 - 1, seamX + 1) : seamX + 1;
+            if (safeCutR > inkL && safeCutR < inkR - 1) {
+              eraseR = safeCutR;
+              anchorX = Math.min(safeCutR, seamX);
+              renderText = newChars.slice(0, newChars.length - sufLen).join("");
+              renderAlign = "right";
+            }
           }
         }
       }
     }
 
-    const x = sazumi_clamp(eraseL, 0, canvasW - 1);
-    const y = sazumi_clamp(inkT - bleed, 0, canvasH - 1);
-    const w = sazumi_clamp(eraseR - x, 2, canvasW - x);
-    const h = sazumi_clamp(inkB - inkT + bleed * 2, 2, canvasH - y);
-
-    sazumi_erase_region(ctx, x, y, w, h, mode, grain, node);
+    if (!skipErase) {
+      const x = sazumi_clamp(eraseL, 0, canvasW - 1);
+      const y = sazumi_clamp(inkT - bleed, 0, canvasH - 1);
+      const w = sazumi_clamp(eraseR - x, 2, canvasW - x);
+      const h = sazumi_clamp(inkB - inkT + bleed * 2, 2, canvasH - y);
+      sazumi_erase_region(ctx, x, y, w, h, mode, grain, node);
+    }
 
     if (!renderText) {
       ctx.restore();

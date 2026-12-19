@@ -15,7 +15,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.8.0"
+      sazumi_version: "1.9.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -727,7 +727,13 @@
     if (!node) return;
     if (recordUndo) sazumi_push_history(node);
     mutator(node);
-    node.sazumi_edited = true;
+    const isIdentity =
+      node.sazumi_current_text === node.sazumi_text &&
+      !node.sazumi_style_dirty &&
+      (Number(node.sazumi_offset_x) || 0) === 0 &&
+      (Number(node.sazumi_offset_y) || 0) === 0 &&
+      Math.abs((Number(node.sazumi_scale_x) || 1.0) - (Number(node.sazumi_orig_scale_x) || 1.0)) < 0.005;
+    node.sazumi_edited = !isIdentity;
     sazumi_redraw_canvas();
     sazumi_render_reticles();
   }
