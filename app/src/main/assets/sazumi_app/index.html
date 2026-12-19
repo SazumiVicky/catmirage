@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -16,11 +16,7 @@
     <div class="sazumi_hub_stage">
       <header class="sazumi_hub_header">
         <div class="sazumi_brand_lockup">
-          <svg class="sazumi_cat_emblem" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-            <path d="M9 17.5L11 7.5L17.2 13A11.4 11.4 0 0 1 22.8 13L29 7.5L31 17.5A11.8 11.8 0 1 1 9 17.5Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="20" cy="22.8" r="4.6" stroke="currentColor" stroke-width="1.2" opacity="0.52" />
-            <circle cx="20" cy="22.8" r="1.6" fill="currentColor" />
-          </svg>
+          <span class="sazumi_cat_emoji_mark" aria-hidden="true">🐱</span>
           <div class="sazumi_brand_copy">
             <span class="sazumi_brand_name">CatMirage</span>
             <span id="sazumi_runtime_badge" class="sazumi_brand_meta sazumi_tabular">STANDBY · NON-ROOT</span>
@@ -41,8 +37,8 @@
           </div>
           <div class="sazumi_metric_divider"></div>
           <div class="sazumi_metric_cell">
-            <span class="sazumi_metric_label">INSPECTOR</span>
-            <span class="sazumi_metric_value">A11Y + OCR</span>
+            <span class="sazumi_metric_label">FONT CLONE</span>
+            <span class="sazumi_metric_value">OPTICAL</span>
           </div>
           <div class="sazumi_metric_divider"></div>
           <div class="sazumi_metric_cell">
@@ -64,26 +60,26 @@
           <button id="sazumi_perm_overlay_btn" class="sazumi_hairline_action" type="button">Grant</button>
         </div>
 
+        <div class="sazumi_ledger_row" data-sazumi-perm="projection">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-aperture sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">MediaProjection + OCR</span>
+              <span class="sazumi_ledger_sub">Full capture &amp; edit tanpa setelan terbatas</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_projection_btn" class="sazumi_hairline_action" type="button">Arm</button>
+        </div>
+
         <div class="sazumi_ledger_row" data-sazumi-perm="a11y">
           <div class="sazumi_ledger_left">
             <i class="ph-thin ph-scan sazumi_ledger_icon"></i>
             <div class="sazumi_ledger_text">
               <span class="sazumi_ledger_title">Accessibility Inspector</span>
-              <span class="sazumi_ledger_sub">Live text tree bounds &amp; instant capture</span>
+              <span class="sazumi_ledger_sub">Opsional · panduan buka setelan terbatas</span>
             </div>
           </div>
           <button id="sazumi_perm_a11y_btn" class="sazumi_hairline_action" type="button">Enable</button>
-        </div>
-
-        <div class="sazumi_ledger_row" data-sazumi-perm="projection">
-          <div class="sazumi_ledger_left">
-            <i class="ph-thin ph-aperture sazumi_ledger_icon"></i>
-            <div class="sazumi_ledger_text">
-              <span class="sazumi_ledger_title">MediaProjection Stream</span>
-              <span class="sazumi_ledger_sub">Zero-root raw frame buffer across apps</span>
-            </div>
-          </div>
-          <button id="sazumi_perm_projection_btn" class="sazumi_hairline_action" type="button">Arm</button>
         </div>
 
         <div class="sazumi_ledger_row" data-sazumi-perm="notif">
@@ -97,6 +93,16 @@
           <button id="sazumi_perm_notif_btn" class="sazumi_hairline_action" type="button">Allow</button>
         </div>
       </section>
+
+      <footer class="sazumi_credit_footer">
+        <button id="sazumi_credit_link" class="sazumi_credit_trigger" type="button">
+          <div class="sazumi_credit_copy">
+            <span class="sazumi_credit_main">Dibuat oleh Viki · Diawasi oleh PT Sazumi Cloud Inc.</span>
+            <span class="sazumi_credit_domain">https://sazu.me</span>
+          </div>
+          <i class="ph-thin ph-arrow-up-right sazumi_credit_arrow"></i>
+        </button>
+      </footer>
     </div>
 
     <div class="sazumi_dock_anchor">
@@ -126,6 +132,71 @@
             <span>Freeze Now</span>
           </button>
         </div>
+      </div>
+    </div>
+
+    <div id="sazumi_a11y_anchor" class="sazumi_sheet_anchor sazumi_sheet_dismissed">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_guide_sheet">
+        <div class="sazumi_sheet_handle"></div>
+        <div class="sazumi_sheet_topbar">
+          <div class="sazumi_node_meta_group">
+            <span class="sazumi_meta_tag">RESTRICTED SETTINGS</span>
+            <span class="sazumi_meta_dot"></span>
+            <span class="sazumi_meta_tag">ANDROID 13–15</span>
+          </div>
+          <button id="sazumi_a11y_guide_close" class="sazumi_icon_close" type="button" aria-label="Close">
+            <i class="ph-thin ph-x"></i>
+          </button>
+        </div>
+        <div class="sazumi_guide_title">Buka Setelan Terbatas</div>
+        <p class="sazumi_guide_desc">
+          Android memblokir Aksesibilitas untuk APK yang di-install di luar Play Store. Buka <strong>Info Aplikasi</strong>, ketuk ikon <strong>⋮</strong> di pojok kanan atas (atau scroll ke bawah) lalu pilih <strong>Izinkan setelan terbatas</strong>.
+        </p>
+        <p class="sazumi_guide_note">
+          Catatan: MediaProjection + Dual OCR sudah bekerja penuh tanpa Aksesibilitas.
+        </p>
+        <div class="sazumi_export_list">
+          <button id="sazumi_btn_open_app_info" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-sliders"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">1. Buka Info Aplikasi</span>
+              <span class="sazumi_export_sub">Ketuk ⋮ kanan atas · Izinkan setelan terbatas</span>
+            </div>
+            <i class="ph-thin ph-arrow-up-right sazumi_row_arrow"></i>
+          </button>
+          <button id="sazumi_btn_open_a11y_direct" class="sazumi_export_row" type="button">
+            <i class="ph-thin ph-scan"></i>
+            <div class="sazumi_export_copy">
+              <span class="sazumi_export_title">2. Buka Pengaturan Aksesibilitas</span>
+              <span class="sazumi_export_sub">Aktifkan layanan CatMirage setelah diizinkan</span>
+            </div>
+            <i class="ph-thin ph-caret-right sazumi_row_arrow"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sazumi_disclaimer_veil" class="sazumi_modal_veil sazumi_hidden" role="dialog" aria-modal="true" aria-labelledby="sazumi_disclaimer_title">
+      <div class="ios-liquid-glass sazumi_floating_sheet sazumi_modal_sheet">
+        <div class="sazumi_modal_eyebrow">
+          <span aria-hidden="true">🐱</span>
+          <span>CATMIRAGE · TESTING NOTICE</span>
+        </div>
+        <h1 id="sazumi_disclaimer_title" class="sazumi_modal_title">Khusus Untuk Testing</h1>
+        <p class="sazumi_modal_body">
+          Aplikasi ini dibuat khusus untuk keperluan testing dan simulasi tampilan visual. Segala hal yang dilakukan pengguna serta segala dampak yang merugikan pihak mana pun sepenuhnya berada di luar tanggung jawab developer.
+        </p>
+        <div class="sazumi_dock_divider"></div>
+        <button id="sazumi_modal_credit_btn" class="sazumi_modal_credit_row" type="button">
+          <span>Dibuat oleh Viki · PT Sazumi Cloud Inc.</span>
+          <span class="sazumi_modal_link_tag">sazu.me <i class="ph-thin ph-arrow-up-right"></i></span>
+        </button>
+        <div class="sazumi_dock_divider"></div>
+        <button id="sazumi_disclaimer_accept" class="sazumi_primary_trigger sazumi_modal_accept" type="button">
+          <span class="sazumi_trigger_dot sazumi_dot_ready"></span>
+          <span>Saya Mengerti &amp; Lanjutkan</span>
+          <i class="ph ph-arrow-right"></i>
+        </button>
       </div>
     </div>
   </main>
@@ -167,7 +238,7 @@
       </div>
       <div id="sazumi_scan_status" class="ios-liquid-glass sazumi_scan_pill sazumi_hidden">
         <span class="sazumi_scan_pulse"></span>
-        <span>Dual OCR Fusion</span>
+        <span>Dual OCR + Font Match</span>
       </div>
     </div>
 
@@ -212,26 +283,51 @@
         </div>
 
         <div class="sazumi_tab_strip" role="tablist">
-          <button class="sazumi_tab_btn sazumi_tab_active" data-sazumi-tab="type" type="button">Typography</button>
+          <button class="sazumi_tab_btn sazumi_tab_active" data-sazumi-tab="type" type="button">Font Match</button>
           <button class="sazumi_tab_btn" data-sazumi-tab="inpaint" type="button">Inpaint</button>
           <button class="sazumi_tab_btn" data-sazumi-tab="position" type="button">Position</button>
         </div>
 
         <div id="sazumi_panel_type" class="sazumi_tab_panel">
           <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Font</span>
+            <div class="sazumi_seg_row sazumi_seg_scroll" id="sazumi_family_group">
+              <button class="sazumi_seg_item" data-sazumi-family="system" type="button">Auto</button>
+              <button class="sazumi_seg_item" data-sazumi-family="roboto" type="button">Roboto</button>
+              <button class="sazumi_seg_item" data-sazumi-family="condensed" type="button">Cond</button>
+              <button class="sazumi_seg_item" data-sazumi-family="mono" type="button">Mono</button>
+              <button class="sazumi_seg_item" data-sazumi-family="serif" type="button">Serif</button>
+            </div>
+          </div>
+
+          <div class="sazumi_control_row">
             <span class="sazumi_ctrl_label">Size</span>
-            <input id="sazumi_slider_size" class="sazumi_range" type="range" min="10" max="180" step="0.5" />
-            <span id="sazumi_val_size" class="sazumi_ctrl_val sazumi_tabular">24px</span>
+            <input id="sazumi_slider_size" class="sazumi_range" type="range" min="10" max="180" step="0.2" />
+            <span id="sazumi_val_size" class="sazumi_ctrl_val sazumi_tabular">24.0</span>
           </div>
 
           <div class="sazumi_control_row">
             <span class="sazumi_ctrl_label">Weight</span>
-            <div class="sazumi_seg_row" id="sazumi_weight_group">
+            <div class="sazumi_seg_row sazumi_seg_scroll" id="sazumi_weight_group">
               <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="300" type="button">300</button>
               <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="400" type="button">400</button>
               <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="500" type="button">500</button>
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="600" type="button">600</button>
               <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="700" type="button">700</button>
+              <button class="sazumi_seg_item sazumi_tabular" data-sazumi-weight="800" type="button">800</button>
             </div>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Stroke</span>
+            <input id="sazumi_slider_stroke" class="sazumi_range" type="range" min="0" max="2.4" step="0.05" value="0" />
+            <span id="sazumi_val_stroke" class="sazumi_ctrl_val sazumi_tabular">0.00</span>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Width</span>
+            <input id="sazumi_slider_scalex" class="sazumi_range" type="range" min="0.80" max="1.25" step="0.01" value="1.00" />
+            <span id="sazumi_val_scalex" class="sazumi_ctrl_val sazumi_tabular">100%</span>
           </div>
 
           <div class="sazumi_control_row">
@@ -242,7 +338,7 @@
               <button class="sazumi_seg_item" data-sazumi-align="right" type="button"><i class="ph-thin ph-text-align-right"></i></button>
             </div>
             <span class="sazumi_ctrl_label sazumi_spacer_left">Track</span>
-            <input id="sazumi_slider_tracking" class="sazumi_range sazumi_range_compact" type="range" min="-3" max="8" step="0.2" value="0" />
+            <input id="sazumi_slider_tracking" class="sazumi_range sazumi_range_compact" type="range" min="-4" max="8" step="0.1" value="0" />
           </div>
 
           <div class="sazumi_control_row">

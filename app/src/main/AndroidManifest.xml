@@ -40,7 +40,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.CatMirage.Canvas"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustNothing" />
 
         <activity
             android:name=".ui.ProjectionConsentActivity"

@@ -103,7 +103,7 @@ class CatMirageProjectionService : Service() {
                     )
                     if (freezeImmediately) {
                         serviceScope.launch {
-                            delay(240L)
+                            delay(520L)
                             triggerFreezePipeline()
                         }
                     }

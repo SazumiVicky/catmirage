@@ -59,7 +59,7 @@ object DualInspectorFusionEngine {
                 kind = classifyText(raw.text),
                 viewId = raw.viewId,
                 packageName = raw.packageName ?: targetPackage,
-                style = PixelStyleSampler.sample(bitmap, rect)
+                style = PixelStyleSampler.sample(bitmap, rect, raw.text)
             )
         }
     }
@@ -83,8 +83,8 @@ object DualInspectorFusionEngine {
             crop.recycle()
         }
         val rect = Rect(cl, ct, cr, cb)
-        val style = PixelStyleSampler.sample(bitmap, rect)
         val finalText = recognized.ifBlank { "0.00" }
+        val style = PixelStyleSampler.sample(bitmap, rect, finalText)
         MirageNode(
             id = "sazumi_node_manual_${System.nanoTime()}",
             originalText = finalText,
@@ -250,7 +250,7 @@ object DualInspectorFusionEngine {
                 kind = classifyText(raw.text),
                 viewId = raw.viewId,
                 packageName = raw.packageName ?: targetPackage,
-                style = PixelStyleSampler.sample(bitmap, rect)
+                style = PixelStyleSampler.sample(bitmap, rect, raw.text)
             )
         }
     }

@@ -36,6 +36,7 @@ import com.sazumi.catmirage.ui.EdgeToEdgeHelper
 import com.sazumi.catmirage.ui.MirageCanvasActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -114,6 +115,33 @@ class SazumiWebBridge(
     }
 
     @JavascriptInterface
+    fun sazumi_open_app_info() {
+        activity.runOnUiThread {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${activity.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+        }
+    }
+
+    @JavascriptInterface
+    fun sazumi_open_url(url: String) {
+        activity.runOnUiThread {
+            try {
+                val safeUrl = if (url.startsWith("https://") || url.startsWith("http://")) url else "https://sazu.me"
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(intent)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @JavascriptInterface
     fun sazumi_request_notifications() {
         activity.runOnUiThread {
             onRequestNotifications()
@@ -151,6 +179,17 @@ class SazumiWebBridge(
                 !(CatMirageAccessibilityService.isConnected() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
             ) {
                 onRequestProjection(true)
+                return@runOnUiThread
+            }
+            if (mode == "hub") {
+                activity.moveTaskToBack(true)
+                scope.launch {
+                    delay(520L)
+                    val intent = Intent(activity, CatMirageProjectionService::class.java).apply {
+                        action = CatMirageProjectionService.ACTION_FREEZE_NOW
+                    }
+                    ContextCompat.startForegroundService(activity, intent)
+                }
                 return@runOnUiThread
             }
             val intent = Intent(activity, CatMirageProjectionService::class.java).apply {

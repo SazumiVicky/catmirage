@@ -35,13 +35,17 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val shouldFreeze = freezeAfterProjection
             val svc = Intent(this, CatMirageProjectionService::class.java).apply {
                 action = CatMirageProjectionService.ACTION_START_PROJECTION
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_DATA, result.data)
-                putExtra(CatMirageProjectionService.EXTRA_FREEZE_AFTER_ARM, freezeAfterProjection)
+                putExtra(CatMirageProjectionService.EXTRA_FREEZE_AFTER_ARM, shouldFreeze)
             }
             ContextCompat.startForegroundService(this, svc)
+            if (shouldFreeze) {
+                moveTaskToBack(true)
+            }
         }
         freezeAfterProjection = false
         pushRuntimeStatusToWeb()

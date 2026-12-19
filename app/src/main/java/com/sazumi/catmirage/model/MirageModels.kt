@@ -42,7 +42,15 @@ data class SampledStyle(
     val estimatedFontPx: Float,
     val estimatedWeight: Int,
     val align: String,
-    val isGradientBg: Boolean
+    val isGradientBg: Boolean,
+    val inkLeft: Int,
+    val inkTop: Int,
+    val inkRight: Int,
+    val inkBottom: Int,
+    val baselineY: Float,
+    val strokePx: Float,
+    val isItalic: Boolean,
+    val isMono: Boolean
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("sazumi_bg_hex", bgHex)
@@ -53,6 +61,14 @@ data class SampledStyle(
         put("sazumi_font_weight", estimatedWeight)
         put("sazumi_align", align)
         put("sazumi_is_gradient", isGradientBg)
+        put("sazumi_ink_left", inkLeft)
+        put("sazumi_ink_top", inkTop)
+        put("sazumi_ink_right", inkRight)
+        put("sazumi_ink_bottom", inkBottom)
+        put("sazumi_baseline_y", baselineY.toDouble())
+        put("sazumi_stroke_px", strokePx.toDouble())
+        put("sazumi_is_italic", isItalic)
+        put("sazumi_is_mono", isMono)
     }
 }
 
