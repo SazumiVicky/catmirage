@@ -40,6 +40,7 @@ data class ExtractedFontAsset(
     val familyName: String,
     val weight: Int,
     val isItalic: Boolean,
+    val isVariable: Boolean,
     val source: String,
     val extension: String,
     val bytes: ByteArray
@@ -50,6 +51,7 @@ data class ExtractedFontAsset(
         put("sazumi_family_name", familyName)
         put("sazumi_weight", weight)
         put("sazumi_italic", isItalic)
+        put("sazumi_is_variable", isVariable)
         put("sazumi_source", source)
         put("sazumi_url", "https://appassets.androidplatform.net/sazumi_live_fonts/$id.$extension?ts=$timestampMs")
     }

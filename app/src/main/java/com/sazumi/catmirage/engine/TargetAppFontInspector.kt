@@ -16,9 +16,9 @@ import java.util.zip.ZipFile
 
 object TargetAppFontInspector {
 
-    private const val MAX_FONT_BYTES = 4 * 1024 * 1024
-    private const val MAX_APK_FONTS = 16
-    private const val MAX_SYSTEM_FONTS = 6
+    private const val MAX_FONT_BYTES = 5 * 1024 * 1024
+    private const val MAX_APK_FONTS = 22
+    private const val MAX_SYSTEM_FONTS = 10
 
     data class FontInspectionResult(
         val appName: String,
@@ -28,7 +28,7 @@ object TargetAppFontInspector {
 
     fun inspectAppAndSystemFonts(context: Context, targetPackage: String): FontInspectionResult {
         val pm = context.packageManager
-        val collected = ArrayList<ExtractedFontAsset>(24)
+        val collected = ArrayList<ExtractedFontAsset>(32)
         val seenKeys = HashSet<String>()
         var resolvedAppName = fallbackAppName(targetPackage)
 
@@ -48,7 +48,7 @@ object TargetAppFontInspector {
                     resolvedAppName = label
                 }
 
-                val apkPaths = ArrayList<String>(4)
+                val apkPaths = ArrayList<String>(6)
                 appInfo.publicSourceDir?.let { apkPaths.add(it) }
                 appInfo.splitPublicSourceDirs?.let { splits ->
                     for (sp in splits) {
@@ -64,7 +64,7 @@ object TargetAppFontInspector {
             }
         }
 
-        extractSystemPrimaryFonts(collected, seenKeys)
+        extractSystemFontsFromXmlAndDirs(collected, seenKeys)
         return FontInspectionResult(resolvedAppName, targetPackage, collected)
     }
 
@@ -146,6 +146,7 @@ object TargetAppFontInspector {
                             familyName = meta.familyName,
                             weight = meta.weight,
                             isItalic = meta.isItalic,
+                            isVariable = meta.isVariable,
                             source = "apk",
                             extension = if (isOtf) "otf" else "ttf",
                             bytes = bytes
@@ -157,23 +158,38 @@ object TargetAppFontInspector {
         }
     }
 
-    private fun extractSystemPrimaryFonts(
+    private fun extractSystemFontsFromXmlAndDirs(
         out: MutableList<ExtractedFontAsset>,
         seenKeys: MutableSet<String>
     ) {
         val dirs = listOf(File("/product/fonts"), File("/system_ext/fonts"), File("/system/fonts"))
-        val priorityTokens = listOf(
+        val xmlOrderedNames = parsePrimarySansSerifFromFontsXml()
+        val addedFiles = HashSet<String>()
+        var addedSys = 0
+
+        for (fileName in xmlOrderedNames) {
+            if (addedSys >= MAX_SYSTEM_FONTS) return
+            val low = fileName.lowercase(Locale.US)
+            if (low.contains("italic") || low.contains("condensed")) continue
+            val resolved = findFontFile(dirs, fileName) ?: continue
+            if (!addedFiles.add(resolved.absolutePath)) continue
+            if (tryAddSystemFontFile(resolved, out, seenKeys)) {
+                addedSys++
+            }
+        }
+
+        val fallbackTokens = listOf(
             "misans", "samsungone", "secroboto", "oneplussans", "opsans",
             "googlesans", "productsans", "harmonyos", "vivosans", "robotoflex",
             "roboto-regular", "roboto-medium", "roboto-bold", "roboto-light"
         )
-        var addedSys = 0
 
         for (dir in dirs) {
+            if (addedSys >= MAX_SYSTEM_FONTS) return
             if (!dir.exists() || !dir.isDirectory) continue
             val files = dir.listFiles()?.sortedBy { f ->
                 val low = f.name.lowercase(Locale.US)
-                val idx = priorityTokens.indexOfFirst { low.contains(it) }
+                val idx = fallbackTokens.indexOfFirst { low.contains(it) }
                 if (idx >= 0) idx else 999
             } ?: continue
 
@@ -181,41 +197,92 @@ object TargetAppFontInspector {
                 if (addedSys >= MAX_SYSTEM_FONTS) return
                 val low = f.name.lowercase(Locale.US)
                 if (!low.endsWith(".ttf") && !low.endsWith(".otf")) continue
-                if (priorityTokens.none { low.contains(it) }) continue
+                if (fallbackTokens.none { low.contains(it) }) continue
                 if (low.contains("italic") || low.contains("condensed") || low.contains("clock")) continue
-                if (f.length() !in 8192L..MAX_FONT_BYTES.toLong()) continue
-
-                val bytes = try {
-                    f.readBytes()
-                } catch (_: Exception) {
-                    continue
+                if (!addedFiles.add(f.absolutePath)) continue
+                if (tryAddSystemFontFile(f, out, seenKeys)) {
+                    addedSys++
                 }
-                val meta = parseSfntMetadata(bytes, f.name) ?: continue
-                val dedupKey = "sys:${meta.displayName.lowercase(Locale.US)}:${meta.weight}"
-                if (!seenKeys.add(dedupKey)) continue
-
-                out.add(
-                    ExtractedFontAsset(
-                        id = "sazumi_f_sys_${out.size}",
-                        displayName = meta.displayName,
-                        familyName = meta.familyName,
-                        weight = meta.weight,
-                        isItalic = meta.isItalic,
-                        source = "system",
-                        extension = if (low.endsWith(".otf")) "otf" else "ttf",
-                        bytes = bytes
-                    )
-                )
-                addedSys++
             }
         }
+    }
+
+    private fun parsePrimarySansSerifFromFontsXml(): List<String> {
+        val xmlCandidates = listOf(
+            File("/product/etc/fonts_customization.xml"),
+            File("/system_ext/etc/fonts_customization.xml"),
+            File("/system/etc/fonts.xml")
+        )
+        val result = ArrayList<String>(12)
+        val familyRegex = Regex("""<family[^>]*name="(?:sans-serif|google-sans|miui|misans|sec-roboto|oneplus-sans|roboto)[^"]*"[^>]*>([\s\S]*?)</family>""", RegexOption.IGNORE_CASE)
+        val fontRegex = Regex("""<font[^>]*style="normal"[^>]*>([^<]+\.(?:ttf|otf))</font>""", RegexOption.IGNORE_CASE)
+        val fontAnyRegex = Regex("""<font[^>]*>([^<]+\.(?:ttf|otf))</font>""", RegexOption.IGNORE_CASE)
+
+        for (xmlFile in xmlCandidates) {
+            if (!xmlFile.exists() || !xmlFile.canRead()) continue
+            val content = try {
+                xmlFile.readText()
+            } catch (_: Exception) {
+                continue
+            }
+            for (famMatch in familyRegex.findAll(content)) {
+                val block = famMatch.groupValues[1]
+                val matches = fontRegex.findAll(block).toList().ifEmpty { fontAnyRegex.findAll(block).toList() }
+                for (fm in matches) {
+                    val fn = fm.groupValues[1].trim()
+                    if (fn.isNotEmpty() && !result.contains(fn)) {
+                        result.add(fn)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun findFontFile(dirs: List<File>, fileName: String): File? {
+        for (dir in dirs) {
+            val f = File(dir, fileName)
+            if (f.exists() && f.isFile && f.canRead()) return f
+        }
+        return null
+    }
+
+    private fun tryAddSystemFontFile(
+        f: File,
+        out: MutableList<ExtractedFontAsset>,
+        seenKeys: MutableSet<String>
+    ): Boolean {
+        if (f.length() !in 8192L..MAX_FONT_BYTES.toLong()) return false
+        val bytes = try {
+            f.readBytes()
+        } catch (_: Exception) {
+            return false
+        }
+        val meta = parseSfntMetadata(bytes, f.name) ?: return false
+        val dedupKey = "sys:${meta.displayName.lowercase(Locale.US)}:${meta.weight}:${meta.isVariable}"
+        if (!seenKeys.add(dedupKey)) return false
+        out.add(
+            ExtractedFontAsset(
+                id = "sazumi_f_sys_${out.size}",
+                displayName = meta.displayName,
+                familyName = meta.familyName,
+                weight = meta.weight,
+                isItalic = meta.isItalic,
+                isVariable = meta.isVariable,
+                source = "system",
+                extension = if (f.name.lowercase(Locale.US).endsWith(".otf")) "otf" else "ttf",
+                bytes = bytes
+            )
+        )
+        return true
     }
 
     private data class SfntMeta(
         val displayName: String,
         val familyName: String,
         val weight: Int,
-        val isItalic: Boolean
+        val isItalic: Boolean,
+        val isVariable: Boolean
     )
 
     private fun parseSfntMetadata(bytes: ByteArray, entryName: String): SfntMeta? {
@@ -233,18 +300,25 @@ object TargetAppFontInspector {
         var nameLength = 0
         var os2Offset = -1
         var os2Length = 0
+        var hasFvar = false
 
         for (i in 0 until numTables) {
             val recOff = 12 + i * 16
             val tag = buf.getInt(recOff)
             val tblOffset = buf.getInt(recOff + 8)
             val tblLen = buf.getInt(recOff + 12)
-            if (tag == 0x6E616D65) {
-                nameOffset = tblOffset
-                nameLength = tblLen
-            } else if (tag == 0x4F532F32) {
-                os2Offset = tblOffset
-                os2Length = tblLen
+            when (tag) {
+                0x6E616D65 -> {
+                    nameOffset = tblOffset
+                    nameLength = tblLen
+                }
+                0x4F532F32 -> {
+                    os2Offset = tblOffset
+                    os2Length = tblLen
+                }
+                0x66766172 -> {
+                    hasFvar = true
+                }
             }
         }
 
@@ -304,7 +378,8 @@ object TargetAppFontInspector {
             displayName = display.take(42),
             familyName = family.take(32),
             weight = weight.coerceIn(300, 800),
-            isItalic = italic
+            isItalic = italic,
+            isVariable = hasFvar
         )
     }
 

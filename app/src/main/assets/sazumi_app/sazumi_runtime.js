@@ -4,6 +4,7 @@
     sazumi_status: {
       sazumi_overlay_granted: false,
       sazumi_a11y_granted: false,
+      sazumi_usage_granted: false,
       sazumi_notif_granted: false,
       sazumi_service_armed: false,
       sazumi_projection_active: false,
@@ -12,7 +13,7 @@
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.2.0"
+      sazumi_version: "1.3.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -73,6 +74,7 @@
       "sazumi_metric_captures",
       "sazumi_metric_api",
       "sazumi_perm_overlay_btn",
+      "sazumi_perm_usage_btn",
       "sazumi_perm_a11y_btn",
       "sazumi_perm_projection_btn",
       "sazumi_perm_notif_btn",
@@ -135,6 +137,7 @@
       "sazumi_fg_picker",
       "sazumi_fg_eyedropper",
       "sazumi_inpaint_mode_group",
+      "sazumi_diff_mode_group",
       "sazumi_slider_bleed",
       "sazumi_val_bleed",
       "sazumi_slider_grain",
@@ -208,6 +211,7 @@
     sazumi_el.btn_open_last.classList.toggle("sazumi_hidden", !st.sazumi_has_session);
 
     sazumi_update_perm_row("overlay", st.sazumi_overlay_granted, sazumi_el.perm_overlay_btn, "Active", "Grant");
+    sazumi_update_perm_row("usage", st.sazumi_usage_granted, sazumi_el.perm_usage_btn, "Active", "Grant");
     sazumi_update_perm_row("a11y", st.sazumi_a11y_granted, sazumi_el.perm_a11y_btn, "Connected", "Guide");
     sazumi_update_perm_row("projection", st.sazumi_projection_active, sazumi_el.perm_projection_btn, "Streaming", "Arm");
     sazumi_update_perm_row("notif", st.sazumi_notif_granted, sazumi_el.perm_notif_btn, "Allowed", "Allow");
@@ -272,6 +276,8 @@
       sazumi_align: style.sazumi_align || "left",
       sazumi_orig_align: style.sazumi_align || "left",
       sazumi_inpaint_mode: "auto",
+      sazumi_diff_mode: "smart",
+      sazumi_style_dirty: false,
       sazumi_bleed: 2,
       sazumi_grain: 0,
       sazumi_tracking: 0,
@@ -569,8 +575,9 @@
 
   function sazumi_sync_editor_controls(node) {
     const srcLabel = String(node.sazumi_font_source || "system").toUpperCase();
-    sazumi_el.detected_font_name.textContent = node.sazumi_font_label || "System UI";
-    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% MATCH · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX`;
+    const appTitle = (sazumi_freeze_state.sazumi_session && sazumi_freeze_state.sazumi_session.sazumi_app_name) || "System";
+    sazumi_el.detected_font_name.textContent = `${appTitle} · ${node.sazumi_font_label || "System UI"}`;
+    sazumi_el.detected_font_meta.textContent = `${node.sazumi_font_match_pct || 90}% MATCH · ${srcLabel} · W${node.sazumi_font_weight || 400} · ${Number(node.sazumi_font_px).toFixed(1)}PX · ${sazumi_normalize_hex(node.sazumi_fg_hex)}`;
     sazumi_render_font_chips(node);
 
     sazumi_el.slider_size.value = String(node.sazumi_font_px);
@@ -605,6 +612,9 @@
     });
     sazumi_el.inpaint_mode_group.querySelectorAll("[data-sazumi-inpaint]").forEach((btn) => {
       btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiInpaint === node.sazumi_inpaint_mode);
+    });
+    sazumi_el.diff_mode_group.querySelectorAll("[data-sazumi-diff]").forEach((btn) => {
+      btn.classList.toggle("sazumi_seg_active", btn.dataset.sazumiDiff === (node.sazumi_diff_mode || "smart"));
     });
     const fgNorm = sazumi_normalize_hex(node.sazumi_fg_hex);
     sazumi_el.fg_auto_swatch.classList.toggle(
@@ -861,6 +871,16 @@
         window.sazumi_bridge.sazumi_request_overlay();
       } else {
         sazumi_freeze_state.sazumi_status.sazumi_overlay_granted = true;
+        sazumi_render_hub();
+      }
+    });
+
+    sazumi_el.perm_usage_btn.addEventListener("click", () => {
+      sazumi_haptic("light");
+      if (sazumi_has_native_bridge() && window.sazumi_bridge.sazumi_request_usage_access) {
+        window.sazumi_bridge.sazumi_request_usage_access();
+      } else {
+        sazumi_freeze_state.sazumi_status.sazumi_usage_granted = true;
         sazumi_render_hub();
       }
     });
@@ -1165,6 +1185,7 @@
       sazumi_el.val_size.textContent = v.toFixed(1);
       sazumi_mutate_selected((n) => {
         n.sazumi_font_px = v;
+        n.sazumi_style_dirty = true;
       }, false);
     });
 
@@ -1173,6 +1194,7 @@
       sazumi_el.val_scalex.textContent = `${Math.round(v * 100)}%`;
       sazumi_mutate_selected((n) => {
         n.sazumi_scale_x = v;
+        n.sazumi_style_dirty = true;
       }, false);
     });
 
@@ -1180,6 +1202,7 @@
       const v = parseFloat(ev.target.value);
       sazumi_mutate_selected((n) => {
         n.sazumi_tracking = v;
+        n.sazumi_style_dirty = true;
       }, false);
     });
 
@@ -1189,6 +1212,7 @@
         const w = Number(btn.dataset.sazumiWeight);
         sazumi_mutate_selected((n) => {
           n.sazumi_font_weight = w;
+          n.sazumi_style_dirty = true;
         }, true);
         const node = sazumi_get_selected_node();
         if (node) sazumi_sync_editor_controls(node);
@@ -1201,6 +1225,7 @@
         const align = btn.dataset.sazumiAlign;
         sazumi_mutate_selected((n) => {
           n.sazumi_align = align;
+          n.sazumi_style_dirty = true;
         }, true);
         const node = sazumi_get_selected_node();
         if (node) sazumi_sync_editor_controls(node);
@@ -1212,6 +1237,7 @@
         const hex = dot.dataset.sazumiFg;
         sazumi_mutate_selected((n) => {
           n.sazumi_fg_hex = hex;
+          n.sazumi_style_dirty = true;
         }, true);
         const node = sazumi_get_selected_node();
         if (node) sazumi_sync_editor_controls(node);
@@ -1230,6 +1256,7 @@
       const hex = ev.target.value.toUpperCase();
       sazumi_mutate_selected((n) => {
         n.sazumi_fg_hex = hex;
+        n.sazumi_style_dirty = true;
       }, false);
     });
 
@@ -1275,6 +1302,18 @@
         const mode = btn.dataset.sazumiInpaint;
         sazumi_mutate_selected((n) => {
           n.sazumi_inpaint_mode = mode;
+        }, true);
+        const node = sazumi_get_selected_node();
+        if (node) sazumi_sync_editor_controls(node);
+      });
+    });
+
+    sazumi_el.diff_mode_group.querySelectorAll("[data-sazumi-diff]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sazumi_haptic("light");
+        const dm = btn.dataset.sazumiDiff;
+        sazumi_mutate_selected((n) => {
+          n.sazumi_diff_mode = dm;
         }, true);
         const node = sazumi_get_selected_node();
         if (node) sazumi_sync_editor_controls(node);
@@ -1350,6 +1389,8 @@
     node.sazumi_bleed = 2;
     node.sazumi_grain = 0;
     node.sazumi_inpaint_mode = "auto";
+    node.sazumi_diff_mode = "smart";
+    node.sazumi_style_dirty = false;
     node.sazumi_edited = false;
   }
 

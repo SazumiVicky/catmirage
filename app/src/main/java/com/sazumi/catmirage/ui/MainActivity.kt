@@ -114,6 +114,13 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
 
     override fun onResume() {
         super.onResume()
+        if (MirageSessionStore.isServiceArmed()) {
+            startService(
+                Intent(this, CatMirageProjectionService::class.java).apply {
+                    action = CatMirageProjectionService.ACTION_CLEAR_FRAME_CACHE
+                }
+            )
+        }
         pushRuntimeStatusToWeb()
     }
 

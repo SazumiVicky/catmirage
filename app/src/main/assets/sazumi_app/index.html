@@ -70,6 +70,17 @@
           <button id="sazumi_perm_projection_btn" class="sazumi_hairline_action" type="button">Arm</button>
         </div>
 
+        <div class="sazumi_ledger_row" data-sazumi-perm="usage">
+          <div class="sazumi_ledger_left">
+            <i class="ph-thin ph-app-window sazumi_ledger_icon"></i>
+            <div class="sazumi_ledger_text">
+              <span class="sazumi_ledger_title">Active App Font Detection</span>
+              <span class="sazumi_ledger_sub">Auto-reads open APK fonts · no restricted block</span>
+            </div>
+          </div>
+          <button id="sazumi_perm_usage_btn" class="sazumi_hairline_action" type="button">Grant</button>
+        </div>
+
         <div class="sazumi_ledger_row" data-sazumi-perm="a11y">
           <div class="sazumi_ledger_left">
             <i class="ph-thin ph-scan sazumi_ledger_icon"></i>
@@ -360,6 +371,14 @@
               <button class="sazumi_seg_item" data-sazumi-inpaint="solid" type="button">Solid</button>
               <button class="sazumi_seg_item" data-sazumi-inpaint="gradient" type="button">Gradient</button>
               <button class="sazumi_seg_item" data-sazumi-inpaint="blend" type="button">Blend</button>
+            </div>
+          </div>
+
+          <div class="sazumi_control_row">
+            <span class="sazumi_ctrl_label">Scope</span>
+            <div class="sazumi_seg_row" id="sazumi_diff_mode_group">
+              <button class="sazumi_seg_item" data-sazumi-diff="smart" type="button">Smart Diff</button>
+              <button class="sazumi_seg_item" data-sazumi-diff="full" type="button">Full Node</button>
             </div>
           </div>
 

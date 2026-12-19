@@ -210,7 +210,7 @@ class FloatingReticleController(
                     moved = false
                     longPressed = false
                     view.setPressedState(true)
-                    mainHandler.postDelayed(longPressRunnable, 520L)
+                    mainHandler.postDelayed(longPressRunnable, 1200L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {

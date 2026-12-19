@@ -102,23 +102,81 @@ object DualInspectorFusionEngine {
 
     private suspend fun runOcrOnBitmap(bitmap: Bitmap, targetPackage: String): List<RawTextNode> {
         val result = runRawTextRecognition(bitmap) ?: return emptyList()
-        val nodes = ArrayList<RawTextNode>(64)
+        val nodes = ArrayList<RawTextNode>(96)
         for (block in result.textBlocks) {
             for (line in block.lines) {
-                val box = line.boundingBox ?: continue
-                val text = line.text.trim()
-                if (text.isEmpty()) continue
-                nodes.add(
-                    RawTextNode(
-                        text = text,
-                        left = box.left,
-                        top = box.top,
-                        right = box.right,
-                        bottom = box.bottom,
-                        source = NodeSource.OCR,
-                        packageName = targetPackage
+                val lineBox = line.boundingBox ?: continue
+                val elems = line.elements.filter { it.boundingBox != null && it.text.isNotBlank() }
+                    .sortedBy { it.boundingBox!!.left }
+                if (elems.size <= 1) {
+                    val text = line.text.trim()
+                    if (text.isNotEmpty()) {
+                        nodes.add(
+                            RawTextNode(
+                                text = text,
+                                left = lineBox.left,
+                                top = lineBox.top,
+                                right = lineBox.right,
+                                bottom = lineBox.bottom,
+                                source = NodeSource.OCR,
+                                packageName = targetPackage
+                            )
+                        )
+                    }
+                    continue
+                }
+
+                val lineH = (lineBox.bottom - lineBox.top).coerceAtLeast(10)
+                val splitThreshold = max(18, (lineH * 0.78f).toInt())
+                var grpText = StringBuilder(elems[0].text.trim())
+                var grpL = elems[0].boundingBox!!.left
+                var grpT = elems[0].boundingBox!!.top
+                var grpR = elems[0].boundingBox!!.right
+                var grpB = elems[0].boundingBox!!.bottom
+
+                for (i in 1 until elems.size) {
+                    val el = elems[i]
+                    val eb = el.boundingBox!!
+                    val gap = eb.left - grpR
+                    if (gap > splitThreshold) {
+                        nodes.add(
+                            RawTextNode(
+                                text = grpText.toString().trim(),
+                                left = grpL,
+                                top = grpT,
+                                right = grpR,
+                                bottom = grpB,
+                                source = NodeSource.OCR,
+                                packageName = targetPackage
+                            )
+                        )
+                        grpText = StringBuilder(el.text.trim())
+                        grpL = eb.left
+                        grpT = eb.top
+                        grpR = eb.right
+                        grpB = eb.bottom
+                    } else {
+                        grpText.append(' ').append(el.text.trim())
+                        if (eb.left < grpL) grpL = eb.left
+                        if (eb.top < grpT) grpT = eb.top
+                        if (eb.right > grpR) grpR = eb.right
+                        if (eb.bottom > grpB) grpB = eb.bottom
+                    }
+                }
+                val finalGrp = grpText.toString().trim()
+                if (finalGrp.isNotEmpty()) {
+                    nodes.add(
+                        RawTextNode(
+                            text = finalGrp,
+                            left = grpL,
+                            top = grpT,
+                            right = grpR,
+                            bottom = grpB,
+                            source = NodeSource.OCR,
+                            packageName = targetPackage
+                        )
                     )
-                )
+                }
             }
         }
         return nodes

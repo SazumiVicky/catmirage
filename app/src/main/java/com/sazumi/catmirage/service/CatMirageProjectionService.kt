@@ -26,6 +26,7 @@ import androidx.core.app.NotificationCompat
 import com.sazumi.catmirage.CatMirageApplication
 import com.sazumi.catmirage.R
 import com.sazumi.catmirage.engine.DualInspectorFusionEngine
+import com.sazumi.catmirage.engine.ForegroundAppResolver
 import com.sazumi.catmirage.engine.TargetAppFontInspector
 import com.sazumi.catmirage.model.MirageFrameSession
 import com.sazumi.catmirage.state.MirageSessionStore
@@ -44,6 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 class CatMirageProjectionService : Service() {
@@ -59,6 +61,8 @@ class CatMirageProjectionService : Service() {
     private val captureInProgress = AtomicBoolean(false)
     private val pendingFrameDeferred = AtomicReference<CompletableDeferred<Bitmap?>?>(null)
     private val cachedLatestFrame = AtomicReference<Bitmap?>(null)
+    private val lastFrameSavedMs = AtomicLong(0L)
+    private val suppressCacheUntilMs = AtomicLong(0L)
 
     private var screenWidth = 1080
     private var screenHeight = 2400
@@ -104,7 +108,7 @@ class CatMirageProjectionService : Service() {
                     )
                     if (freezeImmediately) {
                         serviceScope.launch {
-                            delay(520L)
+                            delay(550L)
                             triggerFreezePipeline()
                         }
                     }
@@ -115,6 +119,14 @@ class CatMirageProjectionService : Service() {
             ACTION_FREEZE_NOW -> {
                 promoteForeground(withProjection = mediaProjection != null)
                 triggerFreezePipeline()
+            }
+            ACTION_CLEAR_FRAME_CACHE -> {
+                suppressCacheUntilMs.set(System.currentTimeMillis() + 900L)
+                val old = cachedLatestFrame.getAndSet(null)
+                if (old != null && !old.isRecycled) {
+                    old.recycle()
+                }
+                lastFrameSavedMs.set(0L)
             }
             ACTION_SET_RETICLE_VISIBLE -> {
                 val visible = intent.getBooleanExtra(EXTRA_RETICLE_VISIBLE, true)
@@ -226,17 +238,27 @@ class CatMirageProjectionService : Service() {
             } ?: return@setOnImageAvailableListener
 
             try {
+                val now = System.currentTimeMillis()
                 val pending = pendingFrameDeferred.getAndSet(null)
-                if (pending != null || cachedLatestFrame.get() == null) {
+                val shouldRefreshCache =
+                    now >= suppressCacheUntilMs.get() &&
+                        (cachedLatestFrame.get() == null || now - lastFrameSavedMs.get() >= 450L)
+
+                if (pending != null || shouldRefreshCache) {
                     val bmp = convertImageToBitmap(image, screenWidth, screenHeight)
                     if (bmp != null) {
-                        val old = cachedLatestFrame.getAndSet(bmp)
-                        if (old != null && old !== bmp && !old.isRecycled) {
-                            old.recycle()
-                        }
                         if (pending != null) {
                             val safeCopy = bmp.copy(Bitmap.Config.ARGB_8888, false)
                             pending.complete(safeCopy)
+                        }
+                        if (now >= suppressCacheUntilMs.get()) {
+                            val old = cachedLatestFrame.getAndSet(bmp)
+                            lastFrameSavedMs.set(now)
+                            if (old != null && old !== bmp && !old.isRecycled) {
+                                old.recycle()
+                            }
+                        } else if (!bmp.isRecycled) {
+                            bmp.recycle()
                         }
                     } else {
                         pending?.complete(null)
@@ -268,13 +290,18 @@ class CatMirageProjectionService : Service() {
                 refreshDisplayGeometry()
                 reticleController?.hideMirageLockOverlay()
                 reticleController?.setReticleVisibility(false)
-                delay(55L)
+                delay(90L)
 
                 val a11yService = CatMirageAccessibilityService.instance
-                val (targetPkg, rawA11yNodes) = a11yService?.snapshotVisibleNodes(
+                val (a11yPkg, rawA11yNodes) = a11yService?.snapshotVisibleNodes(
                     screenWidth,
                     screenHeight
-                ) ?: ("android.system" to emptyList())
+                ) ?: ("" to emptyList())
+
+                val targetPkg = ForegroundAppResolver.resolveForegroundPackage(
+                    this@CatMirageProjectionService,
+                    a11yPkg
+                )
 
                 val (capturedBitmap, method) = acquireScreenBitmap(a11yService)
 
@@ -283,6 +310,8 @@ class CatMirageProjectionService : Service() {
                     launchProjectionConsentForFreeze()
                     return@launch
                 }
+
+                suppressCacheUntilMs.set(System.currentTimeMillis() + 1400L)
 
                 val sessionId = UUID.randomUUID().toString()
                 val timestampMs = System.currentTimeMillis()
@@ -318,7 +347,10 @@ class CatMirageProjectionService : Service() {
                 launchMirageCanvasActivity()
 
                 val fontResult = withContext(Dispatchers.IO) {
-                    TargetAppFontInspector.inspectAppAndSystemFonts(this@CatMirageProjectionService, targetPkg)
+                    TargetAppFontInspector.inspectAppAndSystemFonts(
+                        this@CatMirageProjectionService,
+                        targetPkg
+                    )
                 }
                 val fusedNodes = DualInspectorFusionEngine.inspect(
                     capturedBitmap,
@@ -344,14 +376,10 @@ class CatMirageProjectionService : Service() {
         if (mediaProjection != null && imageReader != null) {
             val deferred = CompletableDeferred<Bitmap?>()
             pendingFrameDeferred.set(deferred)
-            val fresh = withTimeoutOrNull(280L) { deferred.await() }
+            val fresh = withTimeoutOrNull(450L) { deferred.await() }
             pendingFrameDeferred.compareAndSet(deferred, null)
             if (fresh != null) {
                 return fresh to "media_projection"
-            }
-            val cached = cachedLatestFrame.get()
-            if (cached != null && !cached.isRecycled) {
-                return cached.copy(Bitmap.Config.ARGB_8888, false) to "media_projection"
             }
         }
 
@@ -363,6 +391,14 @@ class CatMirageProjectionService : Service() {
             val shot = withTimeoutOrNull(1800L) { a11yDeferred.await() }
             if (shot != null) {
                 return shot to "accessibility_api30"
+            }
+        }
+
+        if (mediaProjection != null) {
+            val ageMs = System.currentTimeMillis() - lastFrameSavedMs.get()
+            val cached = cachedLatestFrame.get()
+            if (cached != null && !cached.isRecycled && ageMs in 0..4500L) {
+                return cached.copy(Bitmap.Config.ARGB_8888, false) to "media_projection_recent"
             }
         }
 
@@ -395,7 +431,7 @@ class CatMirageProjectionService : Service() {
         val intent = Intent(this, MirageCanvasActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
                     Intent.FLAG_ACTIVITY_NO_ANIMATION
             )
         }
@@ -404,7 +440,11 @@ class CatMirageProjectionService : Service() {
 
     private fun launchProjectionConsentForFreeze() {
         val intent = Intent(this, ProjectionConsentActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
             putExtra(EXTRA_FREEZE_AFTER_ARM, true)
         }
         startActivity(intent)
@@ -471,6 +511,7 @@ class CatMirageProjectionService : Service() {
         if (old != null && !old.isRecycled) {
             old.recycle()
         }
+        lastFrameSavedMs.set(0L)
     }
 
     private fun stopAllAndShutdown() {
@@ -534,6 +575,7 @@ class CatMirageProjectionService : Service() {
         const val ACTION_START_STANDBY = "com.sazumi.catmirage.ACTION_START_STANDBY"
         const val ACTION_START_PROJECTION = "com.sazumi.catmirage.ACTION_START_PROJECTION"
         const val ACTION_FREEZE_NOW = "com.sazumi.catmirage.ACTION_FREEZE_NOW"
+        const val ACTION_CLEAR_FRAME_CACHE = "com.sazumi.catmirage.ACTION_CLEAR_FRAME_CACHE"
         const val ACTION_SET_RETICLE_VISIBLE = "com.sazumi.catmirage.ACTION_SET_RETICLE_VISIBLE"
         const val ACTION_SHOW_LOCK_OVERLAY = "com.sazumi.catmirage.ACTION_SHOW_LOCK_OVERLAY"
         const val ACTION_HIDE_LOCK_OVERLAY = "com.sazumi.catmirage.ACTION_HIDE_LOCK_OVERLAY"
