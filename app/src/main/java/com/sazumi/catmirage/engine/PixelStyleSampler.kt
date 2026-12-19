@@ -14,10 +14,10 @@ object PixelStyleSampler {
     fun sample(bitmap: Bitmap, rect: Rect, text: String = ""): SampledStyle {
         val bw = bitmap.width
         val bh = bitmap.height
-        val l = rect.left.coerceIn(0, bw - 1)
-        val t = rect.top.coerceIn(0, bh - 1)
-        val r = rect.right.coerceIn(l + 1, bw)
-        val b = rect.bottom.coerceIn(t + 1, bh)
+        val l = (rect.left - 2).coerceIn(0, bw - 1)
+        val t = (rect.top - 2).coerceIn(0, bh - 1)
+        val r = (rect.right + 2).coerceIn(l + 1, bw)
+        val b = (rect.bottom + 2).coerceIn(t + 1, bh)
         val w = (r - l).coerceAtLeast(1)
         val h = (b - t).coerceAtLeast(1)
 
@@ -81,26 +81,48 @@ object PixelStyleSampler {
             if (d > maxDist) maxDist = d
         }
 
-        val inkThreshold = (maxDist * 0.36f).coerceIn(26f, 68f)
-        val coreThreshold = (maxDist * 0.72f).coerceIn(34f, 130f)
+        val strokeThreshold = (maxDist * 0.42f).coerceIn(28f, 72f)
+        val inkBoundThreshold = (maxDist * 0.18f).coerceIn(14f, 42f)
+        val coreThreshold = (maxDist * 0.78f).coerceIn(38f, 145f)
 
-        val colCounts = IntArray(w)
-        val rowCounts = IntArray(h)
-        val isInk = BooleanArray(w * h)
         val coreColors = ArrayList<Pair<Float, Int>>(256)
+        val isInk = BooleanArray(w * h)
 
         for (y in 0 until h) {
             val rowOff = y * w
             for (x in 0 until w) {
                 val idx = rowOff + x
                 val d = dists[idx]
-                if (d >= inkThreshold) {
+                if (d >= strokeThreshold) {
                     isInk[idx] = true
+                }
+                if (d >= coreThreshold) {
+                    coreColors.add(d to pixels[idx])
+                }
+            }
+        }
+
+        val fgColor = if (coreColors.isNotEmpty()) {
+            coreColors.sortByDescending { it.first }
+            val skipTop = (coreColors.size * 0.03f).roundToInt()
+            val takeSlice = max(1, (coreColors.size * 0.18f).roundToInt()).coerceAtMost(96)
+            val endIdx = (skipTop + takeSlice).coerceAtMost(coreColors.size)
+            medianColor(coreColors.subList(skipTop.coerceAtMost(endIdx - 1), endIdx).map { it.second })
+        } else {
+            val luma = luminance(bgColor)
+            if (luma > 132.0) Color.rgb(18, 18, 22) else Color.rgb(245, 245, 248)
+        }
+
+        val fgBgDist = colorDistance(fgColor, bgColor).coerceAtLeast(24.0)
+        val colCounts = IntArray(w)
+        val rowCounts = IntArray(h)
+        for (y in 0 until h) {
+            val rowOff = y * w
+            for (x in 0 until w) {
+                val idx = rowOff + x
+                if (dists[idx] >= inkBoundThreshold && colorDistance(pixels[idx], fgColor) <= fgBgDist * 0.90) {
                     colCounts[x]++
                     rowCounts[y]++
-                    if (d >= coreThreshold) {
-                        coreColors.add(d to pixels[idx])
-                    }
                 }
             }
         }
@@ -114,17 +136,6 @@ object PixelStyleSampler {
         while (minInkY < h && rowCounts[minInkY] == 0) minInkY++
         var maxInkY = h - 1
         while (maxInkY > minInkY && rowCounts[maxInkY] == 0) maxInkY--
-
-        val fgColor = if (coreColors.isNotEmpty()) {
-            coreColors.sortByDescending { it.first }
-            val skipTop = (coreColors.size * 0.03f).roundToInt()
-            val takeSlice = max(1, (coreColors.size * 0.18f).roundToInt()).coerceAtMost(96)
-            val endIdx = (skipTop + takeSlice).coerceAtMost(coreColors.size)
-            medianColor(coreColors.subList(skipTop.coerceAtMost(endIdx - 1), endIdx).map { it.second })
-        } else {
-            val luma = luminance(bgColor)
-            if (luma > 132.0) Color.rgb(18, 18, 22) else Color.rgb(245, 245, 248)
-        }
 
         val hasTightInk = minInkX < w && maxInkX >= minInkX && minInkY < h && maxInkY >= minInkY
         val inkLeft = if (hasTightInk) l + minInkX else l

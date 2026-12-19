@@ -15,6 +15,7 @@ import com.sazumi.catmirage.service.CatMirageProjectionService
 class ProjectionConsentActivity : AppCompatActivity() {
 
     private var freezeAfterArm = false
+    private var showPillAfterArm = true
 
     private val launcher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -25,6 +26,7 @@ class ProjectionConsentActivity : AppCompatActivity() {
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_DATA, result.data)
                 putExtra(CatMirageProjectionService.EXTRA_FREEZE_AFTER_ARM, freezeAfterArm)
+                putExtra(CatMirageProjectionService.EXTRA_SHOW_PILL, showPillAfterArm)
             }
             ContextCompat.startForegroundService(this, svc)
         }
@@ -39,6 +41,23 @@ class ProjectionConsentActivity : AppCompatActivity() {
             CatMirageProjectionService.EXTRA_FREEZE_AFTER_ARM,
             false
         )
+        showPillAfterArm = intent.getBooleanExtra(
+            CatMirageProjectionService.EXTRA_SHOW_PILL,
+            true
+        )
+        val collapseAndFreeze = intent.getBooleanExtra(
+            CatMirageProjectionService.EXTRA_COLLAPSE_AND_FREEZE,
+            false
+        )
+        if (collapseAndFreeze) {
+            val svc = Intent(this, CatMirageProjectionService::class.java).apply {
+                action = CatMirageProjectionService.ACTION_FREEZE_DELAYED
+            }
+            ContextCompat.startForegroundService(this, svc)
+            finish()
+            EdgeToEdgeHelper.disableTransitions(this)
+            return
+        }
         val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             mgr.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())

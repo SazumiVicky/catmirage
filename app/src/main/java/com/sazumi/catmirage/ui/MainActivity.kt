@@ -44,17 +44,20 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
     private lateinit var webView: WebView
     private lateinit var bridge: SazumiWebBridge
     private var freezeAfterProjection = false
+    private var showPillAfterProjection = true
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val shouldFreeze = freezeAfterProjection
+            val showPill = showPillAfterProjection
             val svc = Intent(this, CatMirageProjectionService::class.java).apply {
                 action = CatMirageProjectionService.ACTION_START_PROJECTION
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(CatMirageProjectionService.EXTRA_RESULT_DATA, result.data)
                 putExtra(CatMirageProjectionService.EXTRA_FREEZE_AFTER_ARM, shouldFreeze)
+                putExtra(CatMirageProjectionService.EXTRA_SHOW_PILL, showPill)
             }
             ContextCompat.startForegroundService(this, svc)
             if (shouldFreeze) {
@@ -62,6 +65,7 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
             }
         }
         freezeAfterProjection = false
+        showPillAfterProjection = true
         pushRuntimeStatusToWeb()
     }
 
@@ -113,8 +117,9 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
             webView = webView,
             scope = lifecycleScope,
             mode = "hub",
-            onRequestProjection = { freezeNow ->
+            onRequestProjection = { freezeNow, showPill ->
                 freezeAfterProjection = freezeNow
+                showPillAfterProjection = showPill
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     mgr.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
@@ -140,6 +145,26 @@ class MainActivity : AppCompatActivity(), MirageSessionStore.Listener {
         setContentView(webView)
         webView.loadUrl("https://appassets.androidplatform.net/assets/sazumi_app/index.html?mode=hub")
         MirageSessionStore.addListener(this)
+        handleIncomingShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
+    }
+
+    private fun handleIncomingShareIntent(incoming: Intent?) {
+        if (incoming?.action != Intent.ACTION_SEND) return
+        if (incoming.type?.startsWith("image/") != true) return
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            incoming.getParcelableExtra(Intent.EXTRA_STREAM)
+        } ?: return
+        incoming.action = Intent.ACTION_MAIN
+        processImportedScreenshot(uri)
     }
 
     override fun onResume() {

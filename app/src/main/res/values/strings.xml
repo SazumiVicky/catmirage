@@ -7,4 +7,5 @@
     <string name="sazumi_notif_text">Tap floating reticle or Freeze action to capture active screen.</string>
     <string name="sazumi_notif_action_freeze">Freeze</string>
     <string name="sazumi_notif_action_stop">Disarm</string>
+    <string name="sazumi_tile_label">CAT. Freeze</string>
 </resources>

@@ -40,6 +40,17 @@ class FloatingReticleController(
     private var reticleParams: WindowManager.LayoutParams? = null
     private var lockOverlayView: ImageView? = null
     private var nudgeView: View? = null
+    private var savedPillX: Int? = null
+    private var savedPillY: Int? = null
+    private val removeNudgeRunnable = Runnable {
+        nudgeView?.let { v ->
+            try {
+                windowManager.removeViewImmediate(v)
+            } catch (_: Exception) {
+            }
+        }
+        nudgeView = null
+    }
 
     fun showReticle(): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
@@ -63,8 +74,8 @@ class FloatingReticleController(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = displayW - pillW - (12f * density).toInt()
-            y = (displayH * 0.42f).toInt()
+            x = savedPillX ?: (displayW - pillW - (12f * density).toInt())
+            y = savedPillY ?: (displayH * 0.42f).toInt()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -86,13 +97,29 @@ class FloatingReticleController(
 
     fun setReticleVisibility(visible: Boolean) {
         mainHandler.post {
-            reticleView?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+            if (visible) {
+                showReticle()
+            } else {
+                reticleParams?.let { p ->
+                    savedPillX = p.x
+                    savedPillY = p.y
+                }
+                reticleView?.let { view ->
+                    try {
+                        windowManager.removeViewImmediate(view)
+                    } catch (_: Exception) {
+                    }
+                }
+                reticleView = null
+                reticleParams = null
+            }
         }
     }
 
     fun pulseCompositorNudge() {
         mainHandler.post {
             if (!Settings.canDrawOverlays(context)) return@post
+            mainHandler.removeCallbacks(removeNudgeRunnable)
             try {
                 if (nudgeView == null) {
                     val v = View(context).apply {
@@ -121,6 +148,7 @@ class FloatingReticleController(
                     v.tag = (v.tag != true)
                     v.invalidate()
                 }
+                mainHandler.postDelayed(removeNudgeRunnable, 160L)
             } catch (_: Exception) {
             }
         }
@@ -128,6 +156,11 @@ class FloatingReticleController(
 
     fun hideReticle() {
         mainHandler.post {
+            mainHandler.removeCallbacks(removeNudgeRunnable)
+            reticleParams?.let { p ->
+                savedPillX = p.x
+                savedPillY = p.y
+            }
             reticleView?.let { view ->
                 try {
                     windowManager.removeViewImmediate(view)

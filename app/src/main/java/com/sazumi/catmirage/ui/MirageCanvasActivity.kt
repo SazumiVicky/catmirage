@@ -58,7 +58,7 @@ class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
             webView = webView,
             scope = lifecycleScope,
             mode = "canvas",
-            onRequestProjection = {},
+            onRequestProjection = { _, _ -> },
             onRequestNotifications = {},
             onRequestImportImage = {},
             onCloseCanvas = {
@@ -97,7 +97,10 @@ class MirageCanvasActivity : AppCompatActivity(), MirageSessionStore.Listener {
 
     override fun onDestroy() {
         MirageSessionStore.removeListener(this)
-        if (MirageSessionStore.isServiceArmed() && !MirageSessionStore.isMirageLocked()) {
+        if (MirageSessionStore.isServiceArmed() &&
+            !MirageSessionStore.isMirageLocked() &&
+            MirageSessionStore.isPillPreferred()
+        ) {
             val svc = Intent(this, CatMirageProjectionService::class.java).apply {
                 action = CatMirageProjectionService.ACTION_SET_RETICLE_VISIBLE
                 putExtra(CatMirageProjectionService.EXTRA_RETICLE_VISIBLE, true)

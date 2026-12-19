@@ -24,6 +24,7 @@ object MirageSessionStore {
     private val serviceArmedRef = AtomicBoolean(false)
     private val projectionActiveRef = AtomicBoolean(false)
     private val floatingPillVisibleRef = AtomicBoolean(false)
+    private val pillPreferredRef = AtomicBoolean(true)
     private val mirageLockedRef = AtomicBoolean(false)
     private val pinnedAppPkgRef = AtomicReference<String>("")
     private val pinnedAppNameRef = AtomicReference<String>("Auto Detect")
@@ -57,6 +58,13 @@ object MirageSessionStore {
     fun isProjectionActive(): Boolean = projectionActiveRef.get()
 
     fun isFloatingPillVisible(): Boolean = floatingPillVisibleRef.get()
+
+    fun isPillPreferred(): Boolean = pillPreferredRef.get()
+
+    fun setPillPreferred(preferred: Boolean) {
+        pillPreferredRef.set(preferred)
+        notifyRuntime()
+    }
 
     fun isMirageLocked(): Boolean = mirageLockedRef.get()
 

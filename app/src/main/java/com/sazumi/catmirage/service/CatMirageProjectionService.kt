@@ -102,10 +102,17 @@ class CatMirageProjectionService : Service() {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
                 val resultData = extractParcelableIntent(intent, EXTRA_RESULT_DATA)
                 val freezeImmediately = intent.getBooleanExtra(EXTRA_FREEZE_AFTER_ARM, false)
+                val showPill = intent.getBooleanExtra(EXTRA_SHOW_PILL, true)
                 if (resultCode == Activity.RESULT_OK && resultData != null) {
                     promoteForeground(withProjection = true)
                     setupMediaProjection(resultCode, resultData)
-                    val shown = reticleController?.showReticle() == true
+                    MirageSessionStore.setPillPreferred(showPill)
+                    val shown = if (showPill) {
+                        reticleController?.showReticle() == true
+                    } else {
+                        reticleController?.hideReticle()
+                        false
+                    }
                     MirageSessionStore.setRuntimeFlags(
                         armed = true,
                         projection = mediaProjection != null,
@@ -125,6 +132,13 @@ class CatMirageProjectionService : Service() {
                 promoteForeground(withProjection = mediaProjection != null)
                 triggerFreezePipeline()
             }
+            ACTION_FREEZE_DELAYED -> {
+                promoteForeground(withProjection = mediaProjection != null)
+                serviceScope.launch {
+                    delay(480L)
+                    triggerFreezePipeline()
+                }
+            }
             ACTION_CLEAR_FRAME_CACHE -> {
                 suppressCacheUntilMs.set(System.currentTimeMillis() + 900L)
                 val old = cachedLatestFrame.getAndSet(null)
@@ -135,11 +149,12 @@ class CatMirageProjectionService : Service() {
             }
             ACTION_SET_RETICLE_VISIBLE -> {
                 val visible = intent.getBooleanExtra(EXTRA_RETICLE_VISIBLE, true)
+                MirageSessionStore.setPillPreferred(visible)
                 if (visible) {
                     val shown = reticleController?.showReticle() == true
                     MirageSessionStore.setRuntimeFlags(pillVisible = shown)
                 } else {
-                    reticleController?.setReticleVisibility(false)
+                    reticleController?.hideReticle()
                     MirageSessionStore.setRuntimeFlags(pillVisible = false)
                 }
             }
@@ -153,7 +168,7 @@ class CatMirageProjectionService : Service() {
             }
             ACTION_HIDE_LOCK_OVERLAY -> {
                 reticleController?.hideMirageLockOverlay()
-                val shown = if (MirageSessionStore.isServiceArmed()) {
+                val shown = if (MirageSessionStore.isServiceArmed() && MirageSessionStore.isPillPreferred()) {
                     reticleController?.showReticle() == true
                 } else {
                     false
@@ -320,11 +335,13 @@ class CatMirageProjectionService : Service() {
                 val (capturedBitmap, method) = acquireScreenBitmap(a11yService)
 
                 if (capturedBitmap == null) {
-                    reticleController?.setReticleVisibility(true)
+                    if (MirageSessionStore.isPillPreferred()) {
+                        reticleController?.setReticleVisibility(true)
+                    }
                     if (mediaProjection != null) {
                         Toast.makeText(
                             this@CatMirageProjectionService,
-                            "Protected screen (FLAG_SECURE). Use Import Screenshot in Hub.",
+                            "Protected screen (FLAG_SECURE). Share a screenshot to CAT. or use Import Shot.",
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
@@ -614,7 +631,7 @@ class CatMirageProjectionService : Service() {
         val freezeIntent = PendingIntent.getService(
             this,
             11,
-            Intent(this, CatMirageProjectionService::class.java).setAction(ACTION_FREEZE_NOW),
+            Intent(this, CatMirageProjectionService::class.java).setAction(ACTION_FREEZE_DELAYED),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val stopIntent = PendingIntent.getService(
@@ -650,6 +667,7 @@ class CatMirageProjectionService : Service() {
         const val ACTION_START_STANDBY = "com.sazumi.catmirage.ACTION_START_STANDBY"
         const val ACTION_START_PROJECTION = "com.sazumi.catmirage.ACTION_START_PROJECTION"
         const val ACTION_FREEZE_NOW = "com.sazumi.catmirage.ACTION_FREEZE_NOW"
+        const val ACTION_FREEZE_DELAYED = "com.sazumi.catmirage.ACTION_FREEZE_DELAYED"
         const val ACTION_CLEAR_FRAME_CACHE = "com.sazumi.catmirage.ACTION_CLEAR_FRAME_CACHE"
         const val ACTION_SET_RETICLE_VISIBLE = "com.sazumi.catmirage.ACTION_SET_RETICLE_VISIBLE"
         const val ACTION_SHOW_LOCK_OVERLAY = "com.sazumi.catmirage.ACTION_SHOW_LOCK_OVERLAY"
@@ -659,6 +677,8 @@ class CatMirageProjectionService : Service() {
         const val EXTRA_RESULT_CODE = "sazumi_result_code"
         const val EXTRA_RESULT_DATA = "sazumi_result_data"
         const val EXTRA_FREEZE_AFTER_ARM = "sazumi_freeze_after_arm"
+        const val EXTRA_SHOW_PILL = "sazumi_show_pill"
+        const val EXTRA_COLLAPSE_AND_FREEZE = "sazumi_collapse_and_freeze"
         const val EXTRA_RETICLE_VISIBLE = "sazumi_reticle_visible"
     }
 }

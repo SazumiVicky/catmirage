@@ -10,11 +10,12 @@
       sazumi_service_armed: false,
       sazumi_projection_active: false,
       sazumi_pill_visible: false,
+      sazumi_pill_preferred: true,
       sazumi_has_session: false,
       sazumi_capture_count: 0,
       sazumi_api_level: 35,
       sazumi_supports_a11y_shot: true,
-      sazumi_version: "1.6.0"
+      sazumi_version: "1.7.0"
     },
     sazumi_session: null,
     sazumi_nodes: [],
@@ -96,6 +97,7 @@
       "sazumi_hub_apk_pin_btn",
       "sazumi_perm_a11y_btn",
       "sazumi_perm_projection_btn",
+      "sazumi_perm_stealth_btn",
       "sazumi_perm_notif_btn",
       "sazumi_credit_link",
       "sazumi_a11y_anchor",
@@ -230,19 +232,27 @@
     sazumi_el.metric_api.textContent = `API ${st.sazumi_api_level || 35}`;
 
     const armed = Boolean(st.sazumi_service_armed);
+    const zeroOverlay = armed && !st.sazumi_pill_visible;
     sazumi_el.runtime_badge.textContent = armed
-      ? st.sazumi_projection_active
-        ? "ARMED · PROJECTION LIVE"
-        : "ARMED · STANDBY"
+      ? zeroOverlay
+        ? "ARMED · ZERO OVERLAY"
+        : st.sazumi_projection_active
+          ? "ARMED · PROJECTION LIVE"
+          : "ARMED · STANDBY"
       : "STANDBY · NON-ROOT";
 
-    sazumi_el.hero_status_title.textContent = armed ? "CAT. Trigger Live" : "Ready to Freeze";
+    sazumi_el.hero_status_title.textContent = armed
+      ? zeroOverlay
+        ? "Zero-Overlay Live"
+        : "CAT. Trigger Live"
+      : "Ready to Freeze";
     sazumi_el.arm_label.textContent = armed ? "Disarm Spatial Engine" : "Arm Spatial Engine";
     sazumi_el.btn_arm_primary.classList.toggle("sazumi_is_armed", armed);
     sazumi_el.pill_toggle_label.textContent = st.sazumi_pill_visible ? "Trigger On" : "Trigger Off";
     sazumi_el.btn_open_last.classList.toggle("sazumi_hidden", !st.sazumi_has_session);
 
     sazumi_update_perm_row("overlay", st.sazumi_overlay_granted, sazumi_el.perm_overlay_btn, "Active", "Grant");
+    sazumi_update_perm_row("stealth", zeroOverlay, sazumi_el.perm_stealth_btn, "Active", "Enable");
     const pinnedName = st.sazumi_pinned_app_name || "Auto Detect";
     sazumi_el.perm_target_btn.textContent = st.sazumi_pinned_pkg ? pinnedName.slice(0, 10) : "Inspect";
     sazumi_el.pinned_app_sub.textContent = st.sazumi_pinned_pkg
@@ -629,8 +639,8 @@
     const appTitle = (sazumi_freeze_state.sazumi_session && sazumi_freeze_state.sazumi_session.sazumi_app_name) || "System";
     const slotTag =
       node.sazumi_glyph_atlas && !node.sazumi_style_dirty
-        ? node.sazumi_clone_mode !== "font" && node.sazumi_glyph_atlas.mode === "pixel"
-          ? " · PIXEL CLONE"
+        ? node.sazumi_clone_mode !== "font"
+          ? " · DELTA CLONE"
           : " · SURGICAL"
         : "";
     sazumi_el.detected_font_name.textContent = `${appTitle} · ${node.sazumi_font_label || "Native Sans"}`;
@@ -1238,6 +1248,27 @@
         sazumi_freeze_state.sazumi_status.sazumi_projection_active = true;
         sazumi_freeze_state.sazumi_status.sazumi_service_armed = true;
         sazumi_render_hub();
+      }
+    });
+
+    sazumi_el.perm_stealth_btn.addEventListener("click", () => {
+      sazumi_haptic("confirm");
+      const st = sazumi_freeze_state.sazumi_status;
+      if (sazumi_has_native_bridge()) {
+        if (st.sazumi_service_armed && st.sazumi_pill_visible) {
+          window.sazumi_bridge.sazumi_toggle_reticle(false);
+          sazumi_show_toast("Overlay detached · use CAT. Freeze tile or Share");
+        } else if (!st.sazumi_service_armed && window.sazumi_bridge.sazumi_arm_zero_overlay) {
+          window.sazumi_bridge.sazumi_arm_zero_overlay();
+        } else {
+          sazumi_show_toast("Zero-Overlay active · use Quick Tile or Share");
+        }
+      } else {
+        st.sazumi_service_armed = true;
+        st.sazumi_projection_active = true;
+        st.sazumi_pill_visible = false;
+        sazumi_render_hub();
+        sazumi_show_toast("Zero-Overlay active");
       }
     });
 

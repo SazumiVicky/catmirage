@@ -51,7 +51,7 @@ class SazumiWebBridge(
     private val webView: WebView,
     private val scope: CoroutineScope,
     private val mode: String,
-    private val onRequestProjection: (Boolean) -> Unit,
+    private val onRequestProjection: (Boolean, Boolean) -> Unit,
     private val onRequestNotifications: () -> Unit,
     private val onRequestImportImage: () -> Unit,
     private val onCloseCanvas: () -> Unit
@@ -84,6 +84,7 @@ class SazumiWebBridge(
             put("sazumi_service_armed", MirageSessionStore.isServiceArmed())
             put("sazumi_projection_active", MirageSessionStore.isProjectionActive())
             put("sazumi_pill_visible", MirageSessionStore.isFloatingPillVisible())
+            put("sazumi_pill_preferred", MirageSessionStore.isPillPreferred())
             put("sazumi_mirage_locked", MirageSessionStore.isMirageLocked())
             put("sazumi_has_session", session != null)
             put("sazumi_capture_count", MirageSessionStore.captureCount())
@@ -168,13 +169,20 @@ class SazumiWebBridge(
     fun sazumi_arm_engine(useProjection: Boolean) {
         activity.runOnUiThread {
             if (useProjection) {
-                onRequestProjection(false)
+                onRequestProjection(false, true)
             } else {
                 val intent = Intent(activity, CatMirageProjectionService::class.java).apply {
                     action = CatMirageProjectionService.ACTION_START_STANDBY
                 }
                 ContextCompat.startForegroundService(activity, intent)
             }
+        }
+    }
+
+    @JavascriptInterface
+    fun sazumi_arm_zero_overlay() {
+        activity.runOnUiThread {
+            onRequestProjection(false, false)
         }
     }
 
@@ -194,7 +202,7 @@ class SazumiWebBridge(
             if (!MirageSessionStore.isProjectionActive() &&
                 !(CatMirageAccessibilityService.isConnected() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
             ) {
-                onRequestProjection(true)
+                onRequestProjection(true, MirageSessionStore.isPillPreferred())
                 return@runOnUiThread
             }
             if (mode == "hub") {
